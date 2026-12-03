@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
-part of 'tracking_notifier.dart';
+part of 'navigation_notifier.dart';
 
 // **************************************************************************
 // RiverpodGenerator
@@ -9,51 +9,52 @@ part of 'tracking_notifier.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 
-@ProviderFor(TrackingNotifier)
-final trackingProvider = TrackingNotifierProvider._();
+@ProviderFor(NavigationNotifier)
+final navigationProvider = NavigationNotifierProvider._();
 
-final class TrackingNotifierProvider
-    extends $NotifierProvider<TrackingNotifier, TrackingState> {
-  TrackingNotifierProvider._()
+final class NavigationNotifierProvider
+    extends $NotifierProvider<NavigationNotifier, NavState> {
+  NavigationNotifierProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'trackingProvider',
+        name: r'navigationProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$trackingNotifierHash();
+  String debugGetCreateSourceHash() => _$navigationNotifierHash();
 
   @$internal
   @override
-  TrackingNotifier create() => TrackingNotifier();
+  NavigationNotifier create() => NavigationNotifier();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(TrackingState value) {
+  Override overrideWithValue(NavState value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<TrackingState>(value),
+      providerOverride: $SyncValueProvider<NavState>(value),
     );
   }
 }
 
-String _$trackingNotifierHash() => r'a9e8d754577b430b35741ddb14732dc41a2b7f33';
+String _$navigationNotifierHash() =>
+    r'e2eb23a4e208a2f8dd6ff30a14b45cd9545b7573';
 
-abstract class _$TrackingNotifier extends $Notifier<TrackingState> {
-  TrackingState build();
+abstract class _$NavigationNotifier extends $Notifier<NavState> {
+  NavState build();
   @$mustCallSuper
   @override
   void runBuild() {
-    final ref = this.ref as $Ref<TrackingState, TrackingState>;
+    final ref = this.ref as $Ref<NavState, NavState>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<TrackingState, TrackingState>,
-              TrackingState,
+              AnyNotifier<NavState, NavState>,
+              NavState,
               Object?,
               Object?
             >;

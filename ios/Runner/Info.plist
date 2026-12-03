@@ -2,18 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Dùng vị trí để dẫn đường và tự nhận biết khi tới điểm giao.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Chụp ảnh hàng đã giao làm bằng chứng giao hàng.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Chọn ảnh hàng đã giao làm bằng chứng giao hàng.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Delivery Map</string>
+	<string>GoRoute</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -32,6 +26,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Chụp ảnh hàng đã giao làm bằng chứng giao hàng.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Dùng vị trí để dẫn đường và tự nhận biết khi tới điểm giao.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Chọn ảnh hàng đã giao làm bằng chứng giao hàng.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -59,6 +59,8 @@
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
+	<key>UIStatusBarHidden</key>
+	<false/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

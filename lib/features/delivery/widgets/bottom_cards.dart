@@ -1,0 +1,601 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/format.dart';
+import '../../../core/geo.dart' show formatDuration, formatKm;
+import '../../../design/app_theme.dart';
+import '../models/order.dart';
+import '../providers/delivery_notifier.dart';
+import '../providers/navigation_notifier.dart';
+
+/// Khung thẻ trắng nổi ở đáy màn, chừa chỗ cho thanh điều hướng hệ thống.
+class BottomCard extends StatelessWidget {
+  const BottomCard({required this.child, super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(
+            width: double.infinity,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              12 + MediaQuery.viewPaddingOf(context).bottom,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              boxShadow: AppShadows.card,
+            ),
+            child: child,
+          )
+          .animate()
+          .slideY(begin: 0.25, duration: 280.ms, curve: Curves.easeOutCubic)
+          .fadeIn(duration: 200.ms);
+}
+
+/// Mặc định: đơn kế tiếp + một nút "Chỉ đường".
+class NextStopCard extends ConsumerWidget {
+  const NextStopCard({
+    required this.onGo,
+    required this.onShowList,
+    required this.onShowSummary,
+    super.key,
+  });
+
+  final void Function(Order order) onGo;
+  final VoidCallback onShowList;
+  final VoidCallback onShowSummary;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(deliveryProvider);
+    final text = Theme.of(context).textTheme;
+    final next = d.nextStop;
+    final done = d.orders.length - d.pendingCount;
+
+    if (next == null) {
+      return BottomCard(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.celebration_rounded,
+              color: AppColors.accent,
+              size: 40,
+            ),
+            const SizedBox(height: 8),
+            Text('Xong hết đơn hôm nay!', style: text.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              '${d.deliveredCount} giao thành công · đã thu ${formatMoney(d.codCollected)}',
+              style: text.bodySmall?.copyWith(color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: onShowSummary,
+              child: const Text('Xem báo cáo cuối ngày'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final index = d.stops.indexOf(next);
+    return BottomCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                'ĐƠN TIẾP THEO',
+                style: text.labelMedium?.copyWith(
+                  color: AppColors.muted,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'Đã xong $done/${d.orders.length}',
+                style: text.labelMedium?.copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: done / d.orders.length,
+              minHeight: 5,
+              backgroundColor: AppColors.line,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _NumberBadge(index + 1, color: AppColors.accent),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      next.customerName,
+                      style: text.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      next.address,
+                      style: text.bodySmall?.copyWith(color: AppColors.muted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: _orderChips(next)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => onGo(next),
+                  icon: const Icon(Icons.directions_rounded),
+                  label: const Text('Chỉ đường'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _SquareButton(
+                icon: Icons.format_list_numbered_rounded,
+                tooltip: 'Tất cả điểm giao',
+                onTap: onShowList,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Đã chọn 1 đơn: thời gian + quãng đường dự kiến, nút "Bắt đầu" (như Google Maps).
+class PlaceCard extends ConsumerWidget {
+  const PlaceCard({required this.onDeliver, super.key});
+  final void Function(Order order) onDeliver;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nav = ref.watch(navigationProvider);
+    final d = ref.watch(deliveryProvider);
+    final o = d.orders.firstWhere((e) => e.id == nav.orderId);
+    final index = d.stops.indexOf(o);
+    final route = nav.route;
+    final text = Theme.of(context).textTheme;
+    final notifier = ref.read(navigationProvider.notifier);
+
+    return BottomCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _NumberBadge(
+                index + 1,
+                color: switch (o.status) {
+                  OrderStatus.delivered => AppColors.success,
+                  OrderStatus.failed => AppColors.danger,
+                  OrderStatus.pending => AppColors.brand,
+                },
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(o.customerName, style: text.titleMedium),
+                    Text(
+                      o.address,
+                      style: text.bodySmall?.copyWith(color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: notifier.close,
+                style: IconButton.styleFrom(backgroundColor: AppColors.bg),
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (nav.loading)
+            const _Skeleton()
+          else if (route != null)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  formatDuration(route.durationS),
+                  style: text.titleLarge?.copyWith(
+                    color: AppColors.success,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '(${formatKm(route.distanceM)})',
+                  style: text.titleMedium?.copyWith(color: AppColors.muted),
+                ),
+              ],
+            ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: _orderChips(o)),
+          const SizedBox(height: 12),
+          if (o.isPending)
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: route == null ? null : () => notifier.start(),
+                    icon: const Icon(Icons.navigation_rounded),
+                    label: const Text('Bắt đầu'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _SquareButton(
+                  icon: Icons.call_rounded,
+                  tooltip: 'Gọi khách',
+                  onTap: () => launchUrl(Uri(scheme: 'tel', path: o.phone)),
+                ),
+                const SizedBox(width: 10),
+                _SquareButton(
+                  icon: Icons.inventory_2_rounded,
+                  tooltip: 'Giao hàng',
+                  onTap: () => onDeliver(o),
+                ),
+              ],
+            )
+          else
+            _StatusBanner(o),
+          if (o.isPending && route != null)
+            Center(
+              child: TextButton.icon(
+                onPressed: () => notifier.start(simulate: true),
+                icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+                label: const Text('Chạy thử (mô phỏng xe chạy)'),
+                style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Thanh dưới khi đang dẫn đường: còn bao lâu, bao xa, mấy giờ tới.
+class NavBottomBar extends ConsumerWidget {
+  const NavBottomBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Chỉ vẽ lại khi con số hiển thị đổi (không phải mỗi lần xe nhích).
+    final (remainingS, remainingM, simulating) = ref.watch(
+      navigationProvider.select(
+        (n) => (
+          (n.remainingS / 15).round() * 15.0,
+          (n.remainingM / 50).round() * 50.0,
+          n.simulating,
+        ),
+      ),
+    );
+    final notifier = ref.read(navigationProvider.notifier);
+    final text = Theme.of(context).textTheme;
+    final eta = DateTime.now().add(Duration(seconds: remainingS.round()));
+
+    return BottomCard(
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: notifier.close,
+            iconSize: 26,
+            style: IconButton.styleFrom(
+              backgroundColor: AppColors.dangerSoft,
+              foregroundColor: AppColors.danger,
+              minimumSize: const Size(44, 44),
+            ),
+            icon: const Icon(Icons.close_rounded),
+          ),
+          Expanded(
+            child: Column(
+              children: [
+                Text(
+                  formatDuration(remainingS),
+                  style: text.titleLarge?.copyWith(
+                    color: AppColors.success,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  '${formatKm(remainingM)} · tới lúc ${formatTime(eta)}',
+                  style: text.bodySmall?.copyWith(color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: notifier.toggleSimulation,
+            tooltip: 'Mô phỏng xe chạy',
+            iconSize: 26,
+            style: IconButton.styleFrom(
+              backgroundColor: simulating ? AppColors.brandSoft : AppColors.bg,
+              foregroundColor: simulating ? AppColors.brand : AppColors.muted,
+              minimumSize: const Size(44, 44),
+            ),
+            icon: Icon(
+              simulating ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tới nơi: hiện nút giao hàng to.
+class ArrivedCard extends ConsumerWidget {
+  const ArrivedCard({required this.onDeliver, super.key});
+  final void Function(Order order) onDeliver;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nav = ref.watch(navigationProvider);
+    final o = ref
+        .watch(deliveryProvider)
+        .orders
+        .firstWhere((e) => e.id == nav.orderId);
+    final text = Theme.of(context).textTheme;
+
+    return BottomCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: const BoxDecoration(
+                  color: AppColors.successSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.where_to_vote_rounded,
+                  color: AppColors.success,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Bạn đã tới nơi', style: text.titleMedium),
+                    Text(
+                      o.customerName,
+                      style: text.bodySmall?.copyWith(color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: ref.read(navigationProvider.notifier).close,
+                style: IconButton.styleFrom(backgroundColor: AppColors.bg),
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: _orderChips(o)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => onDeliver(o),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.success,
+                  ),
+                  icon: const Icon(Icons.inventory_2_rounded),
+                  label: const Text('Giao hàng'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _SquareButton(
+                icon: Icons.call_rounded,
+                tooltip: 'Gọi khách',
+                onTap: () => launchUrl(Uri(scheme: 'tel', path: o.phone)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------- Mảnh nhỏ dùng chung ----------------
+
+List<Widget> _orderChips(Order o) => [
+  if (o.codAmount > 0)
+    InfoChip(
+      icon: Icons.payments_rounded,
+      label: 'Thu ${formatMoney(o.codAmount)}',
+      color: AppColors.accent,
+    )
+  else
+    const InfoChip(
+      icon: Icons.verified_rounded,
+      label: 'Đã thanh toán',
+      color: AppColors.success,
+    ),
+  if (o.dueBy != null && o.isPending)
+    InfoChip(
+      icon: Icons.alarm_rounded,
+      label: 'Trước ${formatTime(o.dueBy!)}',
+      color: AppColors.danger,
+    ),
+  if (o.note != null)
+    InfoChip(
+      icon: Icons.sticky_note_2_rounded,
+      label: o.note!,
+      color: AppColors.brand,
+    ),
+];
+
+class InfoChip extends StatelessWidget {
+  const InfoChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w600,
+            fontSize: 11.5,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _NumberBadge extends StatelessWidget {
+  const _NumberBadge(this.n, {required this.color});
+  final int n;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 38,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    alignment: Alignment.center,
+    child: Text(
+      '$n',
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
+}
+
+class _SquareButton extends StatelessWidget {
+  const _SquareButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    onPressed: onTap,
+    tooltip: tooltip,
+    style: IconButton.styleFrom(
+      backgroundColor: AppColors.brandSoft,
+      foregroundColor: AppColors.brand,
+      minimumSize: const Size(44, 44),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    icon: Icon(icon, size: 20),
+  );
+}
+
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner(this.o);
+  final Order o;
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = o.status == OrderStatus.delivered;
+    final color = ok ? AppColors.success : AppColors.danger;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            ok ? Icons.check_circle_rounded : Icons.cancel_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              ok
+                  ? 'Đã giao lúc ${formatTime(o.proof!.at)}'
+                  : 'Không giao được: ${o.proof!.failReason!.label}',
+              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 30,
+    width: 140,
+    decoration: BoxDecoration(
+      color: AppColors.bg,
+      borderRadius: BorderRadius.circular(8),
+    ),
+  ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1200.ms);
+}

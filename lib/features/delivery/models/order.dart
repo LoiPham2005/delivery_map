@@ -67,6 +67,33 @@ class Order {
 
   bool get isPending => status == OrderStatus.pending;
 
+  /// Dời đơn sang toạ độ khác (dữ liệu demo theo vị trí tài xế).
+  Order moveTo(LatLng to) => Order(
+    id: id,
+    code: code,
+    customerName: customerName,
+    phone: phone,
+    address: address,
+    location: to,
+    codAmount: codAmount,
+    note: note,
+    dueBy: dueBy,
+  );
+
+  Order withAddress(String a) => Order(
+    id: id,
+    code: code,
+    customerName: customerName,
+    phone: phone,
+    address: a,
+    location: location,
+    codAmount: codAmount,
+    note: note,
+    dueBy: dueBy,
+    status: status,
+    proof: proof,
+  );
+
   Order copyWith({OrderStatus? status, DeliveryProof? proof}) => Order(
     id: id,
     code: code,

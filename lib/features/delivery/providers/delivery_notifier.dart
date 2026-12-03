@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/geo.dart';
 import '../models/order.dart';
 import '../models/route_plan.dart';
 import '../services/mock_orders.dart';
@@ -43,6 +45,9 @@ class DeliveryState {
     final byId = {for (final o in orders) o.id: o};
     return p.orderIds.map((id) => byId[id]!).toList();
   }
+
+  /// Điểm xuất phát mặc định khi chưa có GPS.
+  LatLng get origin => depot.location;
 
   Order? get nextStop {
     for (final o in stops) {
@@ -96,12 +101,84 @@ class DeliveryState {
 
 @Riverpod(keepAlive: true)
 class DeliveryNotifier extends _$DeliveryNotifier {
+  bool _relocated = false;
+
   @override
-  DeliveryState build() =>
-      DeliveryState(depot: mockDepot, orders: mockOrders());
+  DeliveryState build() {
+    _relocated = false;
+    final s = DeliveryState(depot: mockDepot, orders: mockOrders());
+    // Tự xếp tuyến ngay khi mở app — tài xế không phải bấm gì.
+    Future.microtask(optimize);
+    return s;
+  }
+
+  /// Dữ liệu demo nằm ở Hà Nội. Nếu tài xế đang ở xa (vd TP.HCM), dời cả kho + đơn
+  /// về quanh chỗ tài xế đứng để demo được ở bất cứ đâu.
+  Future<void> placeAround(LatLng me) async {
+    if (_relocated || state.startedAt != null) return;
+    _relocated = true;
+    final shift = metersBetween(me, state.depot.location);
+    if (shift < 30000) return;
+    final dLat = me.latitude - state.depot.location.latitude;
+    final dLng = me.longitude - state.depot.location.longitude;
+    LatLng move(LatLng p) => LatLng(p.latitude + dLat, p.longitude + dLng);
+    state = DeliveryState(
+      depot: Depot(name: 'Kho gần bạn', location: move(state.depot.location)),
+      orders: [for (final o in state.orders) o.moveTo(move(o.location))],
+    );
+    await optimize();
+    await _fixAddresses();
+  }
+
+  /// Địa chỉ demo là phố Hà Nội — dời đi rồi thì hỏi OSM tên đường thật ở chỗ mới.
+  /// Nominatim giới hạn 1 request/giây nên gọi lần lượt.
+  Future<void> _fixAddresses() async {
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: 'https://nominatim.openstreetmap.org',
+        headers: {'User-Agent': 'GoRoute-demo/1.0'},
+        connectTimeout: const Duration(seconds: 6),
+      ),
+    );
+    for (final o in List.of(state.orders)) {
+      try {
+        final res = await dio.get<Map<String, dynamic>>(
+          '/reverse',
+          queryParameters: {
+            'format': 'jsonv2',
+            'lat': o.location.latitude,
+            'lon': o.location.longitude,
+            'zoom': 17,
+            'accept-language': 'vi',
+          },
+        );
+        final a = (res.data?['address'] as Map?) ?? const {};
+        final parts = [
+          a['house_number'],
+          a['road'],
+          a['suburb'] ?? a['quarter'] ?? a['city_district'],
+        ].whereType<String>().toList();
+        if (parts.isNotEmpty) {
+          final num = RegExp(r'^\d+').stringMatch(o.address) ?? '';
+          final text = a['house_number'] == null && num.isNotEmpty
+              ? '$num ${parts.join(', ')}'
+              : parts.join(', ');
+          state = state.copyWith(
+            orders: [
+              for (final x in state.orders)
+                x.id == o.id ? x.withAddress(text) : x,
+            ],
+          );
+        }
+      } on DioException {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+    }
+  }
 
   Future<void> optimize() async {
-    if (state.optimizing || state.phase != TripPhase.planning) return;
+    if (state.optimizing) return;
     state = state.copyWith(optimizing: true);
     try {
       final plan = await ref.read(routingServiceProvider).optimize(
@@ -111,12 +188,12 @@ class DeliveryNotifier extends _$DeliveryNotifier {
       state = state.copyWith(plan: plan, optimizing: false);
     } catch (_) {
       state = state.copyWith(optimizing: false);
-      rethrow;
     }
   }
 
-  void start() {
-    if (state.plan == null) return;
+  /// Lần đầu bấm "Bắt đầu" trong ngày.
+  void markStarted() {
+    if (state.startedAt != null) return;
     state = state.copyWith(phase: TripPhase.running, startedAt: DateTime.now());
   }
 
@@ -142,23 +219,18 @@ class DeliveryNotifier extends _$DeliveryNotifier {
     DeliveryProof(at: DateTime.now(), failReason: reason, location: at),
   );
 
-  /// Xe đã về kho.
-  void finish() {
-    if (state.phase != TripPhase.running) return;
-    state = state.copyWith(
-      phase: TripPhase.finished,
-      finishedAt: DateTime.now(),
-    );
-  }
-
   void reset() => state = build();
 
   void _update(String id, OrderStatus status, DeliveryProof proof) {
+    final orders = [
+      for (final o in state.orders)
+        o.id == id ? o.copyWith(status: status, proof: proof) : o,
+    ];
+    final done = orders.every((o) => !o.isPending);
     state = state.copyWith(
-      orders: [
-        for (final o in state.orders)
-          o.id == id ? o.copyWith(status: status, proof: proof) : o,
-      ],
+      orders: orders,
+      phase: done ? TripPhase.finished : null,
+      finishedAt: done ? DateTime.now() : null,
     );
   }
 }

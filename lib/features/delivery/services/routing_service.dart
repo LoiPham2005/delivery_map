@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../core/geo.dart';
+import '../models/nav_route.dart';
 import '../models/route_plan.dart';
 
 part 'routing_service.g.dart';
@@ -31,6 +32,75 @@ class RoutingService {
 
   /// Tốc độ giả định khi tính offline (xe máy nội thành).
   static const _offlineSpeedMps = 22 / 3.6;
+
+  /// Chỉ đường từ [from] tới [to], có từng bước rẽ. Lỗi mạng → đường thẳng.
+  Future<NavRoute> directions(LatLng from, LatLng to) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/route/v1/driving/${_coords([from, to])}',
+        queryParameters: {
+          'steps': 'true',
+          'overview': 'full',
+          'geometries': 'geojson',
+        },
+      );
+      final route = (res.data!['routes'] as List).first as Map<String, dynamic>;
+      final geometry = ((route['geometry'] as Map)['coordinates'] as List)
+          .map(
+            (c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+          )
+          .toList();
+      final steps = <NavStep>[];
+      for (final leg in route['legs'] as List) {
+        for (final st in (leg as Map)['steps'] as List) {
+          final m = (st as Map)['maneuver'] as Map;
+          final loc = m['location'] as List;
+          steps.add(
+            NavStep(
+              type: m['type'] as String,
+              modifier: m['modifier'] as String?,
+              road: (st['name'] as String?) ?? '',
+              location: LatLng(
+                (loc[1] as num).toDouble(),
+                (loc[0] as num).toDouble(),
+              ),
+              distanceM: (st['distance'] as num).toDouble(),
+              exit: m['exit'] as int?,
+            ),
+          );
+        }
+      }
+      return NavRoute(
+        geometry: geometry,
+        steps: steps,
+        distanceM: (route['distance'] as num).toDouble(),
+        durationS: (route['duration'] as num).toDouble(),
+      );
+    } on DioException {
+      final d = metersBetween(from, to);
+      return NavRoute(
+        geometry: [from, to],
+        steps: [
+          NavStep(
+            type: 'depart',
+            modifier: null,
+            road: '',
+            location: from,
+            distanceM: d,
+          ),
+          NavStep(
+            type: 'arrive',
+            modifier: null,
+            road: '',
+            location: to,
+            distanceM: 0,
+          ),
+        ],
+        distanceM: d,
+        durationS: d / _offlineSpeedMps,
+      );
+    }
+  }
 
   Future<RoutePlan> optimize(LatLng depot, List<Stop> stops) async {
     if (stops.isEmpty) {

@@ -5,396 +5,404 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../core/format.dart';
+import '../../core/camera_animator.dart';
+import '../../core/location.dart';
+import '../../core/map_style.dart';
+import '../../design/app_theme.dart';
 import 'confirm_delivery_page.dart';
 import 'models/order.dart';
+import 'order_search_page.dart';
 import 'providers/delivery_notifier.dart';
-import 'providers/tracking_notifier.dart';
+import 'providers/navigation_notifier.dart';
 import 'summary_page.dart';
+import 'widgets/bottom_cards.dart';
+import 'widgets/driver_layer.dart';
 import 'widgets/map_markers.dart';
-import 'widgets/order_detail_sheet.dart';
-import 'widgets/route_panel.dart';
+import 'widgets/map_overlays.dart';
 
+/// Zoom khi dẫn đường.
+const _navZoom = 17.5;
+
+/// Màn chính — một bản đồ, một thẻ dưới đáy, như Google Maps.
+///
+/// Hiệu năng: màn này chỉ vẽ lại khi trạng thái đổi (chọn đơn, bắt đầu, tới nơi…).
+/// Xe chạy + camera bám theo được cập nhật từng khung hình qua [PoseInterpolator]
+/// và [DriverLayer] — không kéo cả màn vẽ lại 10 lần/giây.
 class DeliveryMapPage extends HookConsumerWidget {
   const DeliveryMapPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final map = useMemoized(MapController.new);
-    final following = useState(true);
-    final d = ref.watch(deliveryProvider);
-    final t = ref.watch(trackingProvider);
-    final plan = d.plan;
-    final stops = d.stops;
-    final next = d.nextStop;
+    final animCtrl = useAnimationController();
+    final camera = useMemoized(() => CameraAnimator(map, animCtrl), [animCtrl]);
+    final interp = useMemoized(PoseInterpolator.new);
+    final mapReady = useRef(false);
+    final following = useState(false);
 
-    void fitAll() {
-      final pts = [d.depot.location, ...d.orders.map((o) => o.location)];
-      map.fitCamera(
-        CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(pts),
-          padding: EdgeInsets.fromLTRB(
-            40,
-            MediaQuery.paddingOf(context).top + 40,
-            40,
-            MediaQuery.sizeOf(context).height * 0.38,
-          ),
-        ),
-      );
+    // Chỉ theo dõi những gì làm đổi bố cục — không theo dõi vị trí xe.
+    final d = ref.watch(deliveryProvider);
+    final mode = ref.watch(navigationProvider.select((n) => n.mode));
+    final orderId = ref.watch(navigationProvider.select((n) => n.orderId));
+    final route = ref.watch(navigationProvider.select((n) => n.route));
+    final simulating = ref.watch(
+      navigationProvider.select((n) => n.simulating),
+    );
+    final hasLocation = ref.watch(
+      myLocationProvider.select((l) => l.position != null),
+    );
+    final accuracy = ref.watch(
+      myLocationProvider.select((l) => (l.accuracyM / 10).round() * 10.0),
+    );
+    final style = ref.watch(mapStyleProvider);
+    final navigating = mode == NavMode.navigating;
+    final followingNow = following.value && navigating;
+
+    final padding = MediaQuery.paddingOf(context);
+    final screen = MediaQuery.sizeOf(context);
+
+    // Khung nhìn chừa chỗ cho thanh trên + thẻ dưới.
+    EdgeInsets fitPadding() =>
+        EdgeInsets.fromLTRB(56, padding.top + 90, 56, screen.height * 0.42);
+
+    void fit(List<LatLng> pts) {
+      if (!mapReady.value || pts.isEmpty) return;
+      camera.fitBounds(pts, fitPadding());
     }
 
-    // Lần đầu mở: khung bản đồ vừa đủ mọi điểm.
+    void fitAll() {
+      final s = ref.read(deliveryProvider);
+      fit([
+        ?ref.read(myLocationProvider).position,
+        s.depot.location,
+        ...s.orders.map((o) => o.location),
+      ]);
+    }
+
+    // ---- Vòng lặp từng khung hình: trượt xe + camera bám theo. ----
+    final followRef = useRef(false);
+    followRef.value = followingNow;
+    final vsync = useSingleTickerProvider();
     useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) => fitAll());
-      return null;
+      final ticker = vsync.createTicker((elapsed) {
+        interp.tick(elapsed);
+        final p = interp.pose.value;
+        if (p != null && followRef.value && mapReady.value) {
+          map.moveAndRotate(
+            _ahead(p.position, p.heading),
+            _navZoom,
+            -p.heading,
+          );
+        }
+      })..start();
+      return ticker.dispose;
     }, const []);
 
-    // Xe chạy → camera bám theo (trừ khi tài xế đang tự kéo bản đồ).
-    ref.listen(trackingProvider.select((s) => s.position), (_, pos) {
-      if (pos != null && following.value && d.phase == TripPhase.running) {
-        map.move(pos, map.camera.zoom < 15 ? 15.5 : map.camera.zoom);
+    // Nguồn vị trí: GPS thật (~1 lần/giây) hoặc xe giả lập (10 lần/giây).
+    final lastGps = useRef<LatLng?>(null);
+    ref.listen(myLocationProvider, (_, l) {
+      if (ref.read(navigationProvider).simulating || l.position == null) return;
+      final p = l.position!;
+      // GPS không báo hướng khi đi chậm → tự tính từ 2 điểm liên tiếp.
+      var h = l.heading;
+      final prev = lastGps.value;
+      if (h == 0 && prev != null && prev != p) {
+        h = const Distance().bearing(prev, p);
+      }
+      lastGps.value = p;
+      interp.setTarget(p, h);
+    });
+    ref.listen(
+      navigationProvider.select((n) => (n.simPosition, n.simHeading)),
+      (_, s) {
+        final (pos, h) = s;
+        if (pos != null) interp.setTarget(pos, h);
+      },
+    );
+    // Tắt giả lập → quay về chấm GPS thật.
+    ref.listen(navigationProvider.select((n) => n.simulating), (prev, sim) {
+      if (prev == true && !sim) {
+        final p = ref.read(myLocationProvider).position;
+        if (p != null) interp.setTarget(p, 0, snap: true);
       }
     });
 
-    // Vào vùng geofence → rung máy.
-    ref.listen(trackingProvider.select((s) => s.arrivedOrderId), (prev, id) {
-      if (id != null && id != prev) HapticFeedback.heavyImpact();
+    // Mở app: xin quyền vị trí như Google Maps.
+    useEffect(() {
+      Future.microtask(ref.read(myLocationProvider.notifier).start);
+      return null;
+    }, const []);
+
+    // Có vị trí lần đầu: đưa dữ liệu demo về gần, rồi khung bản đồ vừa đủ.
+    final hadPosition = useRef(false);
+    ref.listen(myLocationProvider.select((l) => l.position), (_, pos) async {
+      if (pos == null || hadPosition.value) return;
+      hadPosition.value = true;
+      interp.setTarget(pos, 0, snap: true);
+      await ref.read(deliveryProvider.notifier).placeAround(pos);
+      fitAll();
     });
 
-    // Về kho → mở báo cáo.
+    // Xem trước → khung vừa đường. Bắt đầu → bay vào góc nhìn lái xe rồi bám theo.
+    ref.listen(navigationProvider.select((n) => (n.mode, n.route)), (
+      prev,
+      next,
+    ) {
+      final (m, r) = next;
+      if (m == NavMode.preview && r != null) {
+        following.value = false;
+        fit(r.geometry);
+      } else if (m == NavMode.navigating && prev?.$1 != NavMode.navigating) {
+        HapticFeedback.mediumImpact();
+        final p = interp.pose.value;
+        if (p == null) {
+          following.value = true;
+          return;
+        }
+        camera.flyTo(
+          _ahead(p.position, p.heading),
+          _navZoom,
+          rotation: -p.heading,
+          duration: const Duration(milliseconds: 900),
+        );
+        Future.delayed(const Duration(milliseconds: 900), () {
+          if (ref.read(navigationProvider).mode == NavMode.navigating) {
+            following.value = true;
+          }
+        });
+      } else if (m == NavMode.arrived) {
+        HapticFeedback.heavyImpact();
+        following.value = false;
+        camera.flyTo(map.camera.center, _navZoom);
+      } else if (m == NavMode.idle && prev?.$1 != NavMode.idle) {
+        following.value = false;
+        camera.flyTo(map.camera.center, map.camera.zoom.clamp(12, 16));
+      }
+    });
+
+    // Hết đơn → báo cáo.
     ref.listen(deliveryProvider.select((s) => s.phase), (prev, phase) {
-      if (phase == TripPhase.finished && prev != phase && context.mounted) {
+      if (phase == TripPhase.finished && prev != phase) {
+        ref.read(navigationProvider.notifier).close();
         Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const SummaryPage()));
       }
     });
 
-    Future<void> optimize() async {
-      try {
-        await ref.read(deliveryProvider.notifier).optimize();
-        fitAll();
-      } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Không tính được tuyến: $e')));
+    void select(Order o) {
+      HapticFeedback.selectionClick();
+      ref.read(navigationProvider.notifier).preview(o.id);
+    }
+
+    Future<void> deliver(Order o) async {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ConfirmDeliveryPage(orderId: o.id),
+        ),
+      );
+      // Giao xong → tự chọn sẵn đơn kế để chỉ cần bấm "Bắt đầu".
+      final s = ref.read(deliveryProvider);
+      final updated = s.orders.firstWhere((x) => x.id == o.id);
+      if (!updated.isPending) {
+        final next = s.nextStop;
+        if (next != null) {
+          select(next);
+        } else {
+          ref.read(navigationProvider.notifier).close();
         }
       }
     }
 
-    Future<void> start(TrackingSource source) async {
-      ref.read(deliveryProvider.notifier).start();
-      following.value = true;
-      await ref.read(trackingProvider.notifier).start(source);
+    Future<void> search() async {
+      final picked = await Navigator.of(
+        context,
+      ).push<Order>(MaterialPageRoute(builder: (_) => const OrderSearchPage()));
+      if (picked != null) select(picked);
     }
 
-    void openConfirm(Order order) => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ConfirmDeliveryPage(orderId: order.id),
+    void report() => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const SummaryPage()));
+
+    final stops = d.stops;
+    final next = d.nextStop;
+
+    final bottom = switch (mode) {
+      NavMode.idle => NextStopCard(
+        onGo: select,
+        onShowList: () => showStopList(context, onPick: select),
+        onShowSummary: report,
       ),
-    );
+      NavMode.preview => PlaceCard(onDeliver: deliver),
+      NavMode.navigating => const NavBottomBar(),
+      NavMode.arrived => ArrivedCard(onDeliver: deliver),
+    };
 
-    void showOrder(Order order) {
-      following.value = false;
-      map.move(order.location, 16);
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (_) => OrderDetailSheet(
-          orderId: order.id,
-          onDeliver: () {
-            Navigator.of(context).pop();
-            openConfirm(order);
-          },
-        ),
-      );
-    }
-
-    // Đường đã đi (xám) và còn lại (xanh) — tách tại vị trí xe.
-    final geo = plan?.geometry ?? const <LatLng>[];
-    final split = d.phase == TripPhase.planning
-        ? 0
-        : t.progressIndex.clamp(0, geo.isEmpty ? 0 : geo.length - 1);
-    final done = [
-      ...geo.take(split + 1),
-      if (t.position != null && split > 0) t.position!,
-    ];
-    final remaining = [
-      if (t.position != null && split > 0) t.position!,
-      ...geo.skip(split),
-    ];
-    final scheme = Theme.of(context).colorScheme;
-    final arrived = t.arrivedOrderId == null
-        ? null
-        : d.orders.firstWhere((o) => o.id == t.arrivedOrderId);
-
-    return Scaffold(
-      body: Stack(
-        children: [
-          FlutterMap(
-            mapController: map,
-            options: MapOptions(
-              initialCenter: d.depot.location,
-              initialZoom: 13,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-              onPositionChanged: (_, hasGesture) {
-                if (hasGesture) following.value = false;
-              },
-            ),
-            children: [
-              TileLayer(
-                urlTemplate:
-                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.loipd.delivery_map',
-              ),
-              if (geo.isNotEmpty)
-                PolylineLayer(
-                  polylines: [
-                    if (done.length > 1)
-                      Polyline(
-                        points: done,
-                        strokeWidth: 5,
-                        color: Colors.grey.shade500,
-                      ),
-                    Polyline(
-                      points: remaining,
-                      strokeWidth: 5,
-                      color: scheme.primary,
-                      borderStrokeWidth: 2,
-                      borderColor: Colors.white,
-                    ),
-                  ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: style.isDark && !navigating
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        body: Stack(
+          children: [
+            FlutterMap(
+              mapController: map,
+              options: MapOptions(
+                initialCenter: d.depot.location,
+                initialZoom: 13,
+                backgroundColor: style.isDark
+                    ? const Color(0xFF1F2937)
+                    : AppColors.bg,
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
-              MarkerLayer(
-                markers: [
-                  Marker(
-                    point: d.depot.location,
-                    width: 34,
-                    height: 34,
-                    child: const DepotPin(),
+                onMapReady: () {
+                  mapReady.value = true;
+                  fitAll();
+                },
+                onTap: (_, _) {
+                  if (mode == NavMode.preview) {
+                    ref.read(navigationProvider.notifier).close();
+                  }
+                },
+                onPositionChanged: (_, hasGesture) {
+                  if (!hasGesture) return;
+                  camera.stop();
+                  if (following.value) following.value = false;
+                },
+              ),
+              children: [
+                _tiles(style.url, style.filter),
+                if (style.labelsUrl != null) _tiles(style.labelsUrl!, null),
+                if (route != null && mode != NavMode.idle)
+                  RouteLayer(
+                    geometry: route.geometry,
+                    pose: interp.pose,
+                    trim: navigating,
                   ),
-                  for (var i = 0; i < stops.length; i++)
+                MarkerLayer(
+                  rotate: true,
+                  markers: [
                     Marker(
-                      point: stops[i].location,
-                      width: 40,
-                      height: 40,
-                      child: GestureDetector(
-                        onTap: () => showOrder(stops[i]),
-                        child: Center(
-                          child: OrderPin(
-                            order: stops[i],
-                            label: plan == null ? '' : '${i + 1}',
-                            isNext:
-                                d.phase == TripPhase.running &&
-                                stops[i].id == next?.id,
+                      point: d.depot.location,
+                      width: 32,
+                      height: 32,
+                      child: const DepotPin(),
+                    ),
+                    for (var i = 0; i < stops.length; i++)
+                      if (!navigating || stops[i].id == orderId)
+                        Marker(
+                          point: stops[i].location,
+                          width: pinSize.width,
+                          height: pinSize.height,
+                          alignment: Alignment.topCenter,
+                          child: GestureDetector(
+                            onTap: () => select(stops[i]),
+                            child: OrderPin(
+                              order: stops[i],
+                              label: '${i + 1}',
+                              selected: stops[i].id == orderId,
+                              next: stops[i].id == next?.id,
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  if (d.phase != TripPhase.planning && t.position != null)
-                    Marker(
-                      point: t.position!,
-                      width: 42,
-                      height: 42,
-                      child: DriverPin(heading: t.heading),
-                    ),
-                ],
-              ),
-            ],
-          ),
-
-          // Thanh trên cùng.
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Material(
-                elevation: 3,
-                borderRadius: BorderRadius.circular(14),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.local_shipping, color: scheme.primary),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Tuyến giao hôm nay',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            Text(
-                              '${d.depot.name} · ${d.orders.length} đơn · '
-                              'đã thu ${formatMoney(d.codCollected)}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (d.phase != TripPhase.planning)
-                        IconButton(
-                          tooltip: 'Làm lại từ đầu',
-                          onPressed: () {
-                            ref.read(trackingProvider.notifier).stop();
-                            ref.read(deliveryProvider.notifier).reset();
-                            fitAll();
-                          },
-                          icon: const Icon(Icons.restart_alt),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
-              ),
-            ),
-          ),
-
-          // Ghi nguồn bản đồ (bắt buộc theo giấy phép OSM).
-          Positioned(
-            left: 14,
-            top: MediaQuery.paddingOf(context).top + 82,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.85),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: const Text(
-                '© OpenStreetMap contributors · OSRM',
-                style: TextStyle(fontSize: 10, color: Colors.black54),
-              ),
-            ),
-          ),
-
-          // Nút bản đồ bên phải.
-          Positioned(
-            right: 12,
-            top: MediaQuery.paddingOf(context).top + 90,
-            child: Column(
-              children: [
-                FloatingActionButton.small(
-                  heroTag: 'fit',
-                  tooltip: 'Xem toàn tuyến',
-                  onPressed: () {
-                    following.value = false;
-                    fitAll();
-                  },
-                  child: const Icon(Icons.zoom_out_map),
+                DriverLayer(
+                  pose: interp.pose,
+                  navigating: navigating,
+                  accuracyM: simulating ? 0 : accuracy,
                 ),
-                if (d.phase == TripPhase.running) ...[
-                  const SizedBox(height: 8),
-                  FloatingActionButton.small(
-                    heroTag: 'follow',
-                    tooltip: 'Bám theo xe',
-                    backgroundColor: following.value ? scheme.primary : null,
-                    foregroundColor: following.value ? Colors.white : null,
-                    onPressed: () {
-                      following.value = true;
-                      if (t.position != null) map.move(t.position!, 16);
-                    },
-                    child: const Icon(Icons.my_location),
-                  ),
-                ],
               ],
             ),
-          ),
 
-          DraggableScrollableSheet(
-            initialChildSize: 0.34,
-            minChildSize: 0.16,
-            maxChildSize: 0.85,
-            snap: true,
-            builder: (context, scroll) => Material(
-              elevation: 8,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: RoutePanel(
-                scrollController: scroll,
-                onOrderTap: showOrder,
-                onOptimize: optimize,
-                onStart: start,
-                onShowSummary: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const SummaryPage()),
-                ),
-              ),
-            ),
-          ),
-
-          // Thẻ "Đã tới nơi" — nổi trên cùng khi xe vào geofence.
-          if (arrived != null && arrived.isPending)
+            // Trên cùng: thanh tìm kiếm, hoặc băng chỉ dẫn rẽ khi đang đi.
             Positioned(
               left: 12,
               right: 12,
-              top: MediaQuery.paddingOf(context).top + 84,
-              child: _ArrivalCard(
-                order: arrived,
-                onConfirm: () => openConfirm(arrived),
+              top: padding.top + 8,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (navigating)
+                    const NavBanner()
+                  else
+                    TopSearchBar(onSearch: search, onReport: report),
+                  const SizedBox(height: 10),
+                  const LocationPrompt(),
+                  // Nút bản đồ góc trên bên phải — không bị thẻ dưới che.
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MapRoundButton(
+                            icon: Icons.layers_rounded,
+                            tooltip: 'Loại bản đồ',
+                            onTap: () => showMapStyleSheet(context),
+                          ),
+                          const SizedBox(height: 10),
+                          MapRoundButton(
+                            icon: navigating && !followingNow
+                                ? Icons.navigation_rounded
+                                : Icons.my_location_rounded,
+                            tooltip: 'Vị trí của tôi',
+                            active: hasLocation || simulating,
+                            onTap: () {
+                              final p = interp.pose.value;
+                              if (navigating) {
+                                following.value = true;
+                              } else if (p != null) {
+                                camera.flyTo(p.position, 16.5);
+                              } else {
+                                ref.read(myLocationProvider.notifier).start();
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-        ],
+
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: KeyedSubtree(
+                  key: ValueKey('$mode$orderId'),
+                  child: bottom,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
-}
 
-class _ArrivalCard extends StatelessWidget {
-  const _ArrivalCard({required this.order, required this.onConfirm});
-  final Order order;
-  final VoidCallback onConfirm;
+  /// Dịch tâm camera lên trước xe một chút để thấy đường phía trước.
+  static LatLng _ahead(LatLng p, double heading) =>
+      const Distance().offset(p, 110, heading);
 
-  @override
-  Widget build(BuildContext context) => Material(
-    elevation: 6,
-    color: const Color(0xFFF57C00),
-    borderRadius: BorderRadius.circular(14),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      child: Row(
-        children: [
-          const Icon(Icons.place, color: Colors.white),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Đã tới: ${order.customerName}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  order.codAmount > 0
-                      ? 'Thu ${formatMoney(order.codAmount)}'
-                      : 'Đã thanh toán',
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ],
-            ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: const Color(0xFFE65100),
-            ),
-            onPressed: onConfirm,
-            child: const Text('Giao hàng'),
-          ),
-        ],
-      ),
-    ),
-  );
+  static Widget _tiles(String url, ColorFilter? filter) {
+    final layer = TileLayer(
+      urlTemplate: url,
+      userAgentPackageName: 'com.loipd.delivery_map',
+      maxNativeZoom: 19,
+      // Giữ sẵn tile quanh màn hình → xoay/trượt không lộ ô trống.
+      keepBuffer: 4,
+      panBuffer: 1,
+    );
+    return filter == null
+        ? layer
+        : ColorFiltered(colorFilter: filter, child: layer);
+  }
 }

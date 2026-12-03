@@ -2,58 +2,99 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../design/app_theme.dart';
 import '../models/order.dart';
 
-/// Ghim đơn: số thứ tự ghé + màu theo trạng thái. Điểm kế tiếp to hơn, viền cam.
+/// Kích thước khung ghim (đặt `Marker(alignment: Alignment.topCenter)` để mũi ghim chạm điểm).
+const pinSize = Size(40, 50);
+
+/// Ghim đơn kiểu Google Maps: đầu tròn có số thứ tự + đuôi nhọn.
 class OrderPin extends StatelessWidget {
   const OrderPin({
     required this.order,
     required this.label,
-    required this.isNext,
+    this.selected = false,
+    this.next = false,
     super.key,
   });
 
   final Order order;
   final String label;
-  final bool isNext;
+  final bool selected;
+  final bool next;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (color, icon) = switch (order.status) {
-      OrderStatus.delivered => (const Color(0xFF2E7D32), Icons.check),
-      OrderStatus.failed => (scheme.error, Icons.close),
-      OrderStatus.pending => (
-        isNext ? const Color(0xFFF57C00) : scheme.primary,
-        null,
-      ),
+    final color = switch (order.status) {
+      OrderStatus.delivered => AppColors.success,
+      OrderStatus.failed => AppColors.danger,
+      OrderStatus.pending => next ? AppColors.accent : AppColors.brand,
     };
-    final size = isNext ? 38.0 : 30.0;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 2.5),
-        boxShadow: const [
-          BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 2)),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: icon != null
-          ? Icon(icon, size: 16, color: Colors.white)
-          : Text(
-              label,
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: isNext ? 15 : 13,
-              ),
+    final icon = switch (order.status) {
+      OrderStatus.delivered => Icons.check_rounded,
+      OrderStatus.failed => Icons.close_rounded,
+      OrderStatus.pending => null,
+    };
+    final dim = !order.isPending && !selected;
+    return AnimatedScale(
+      scale: selected ? 1.25 : 1,
+      alignment: Alignment.bottomCenter,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutBack,
+      child: Opacity(
+        opacity: dim ? 0.75 : 1,
+        child: CustomPaint(
+          painter: _PinPainter(color),
+          child: SizedBox.fromSize(
+            size: pinSize,
+            child: Align(
+              alignment: const Alignment(0, -0.42),
+              child: icon != null
+                  ? Icon(icon, color: Colors.white, size: 18)
+                  : Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
             ),
+          ),
+        ),
+      ),
     );
   }
+}
+
+class _PinPainter extends CustomPainter {
+  _PinPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = s.width / 2 - 2;
+    final c = Offset(s.width / 2, r + 2);
+    final path = Path()
+      ..addOval(Rect.fromCircle(center: c, radius: r))
+      ..moveTo(c.dx - r * 0.55, c.dy + r * 0.8)
+      ..lineTo(c.dx, s.height - 1)
+      ..lineTo(c.dx + r * 0.55, c.dy + r * 0.8)
+      ..close();
+    canvas
+      ..drawShadow(path, Colors.black, 3, false)
+      ..drawPath(path, Paint()..color = Colors.white);
+    final inner = Path()
+      ..addOval(Rect.fromCircle(center: c, radius: r - 3))
+      ..moveTo(c.dx - r * 0.45, c.dy + r * 0.75)
+      ..lineTo(c.dx, s.height - 5)
+      ..lineTo(c.dx + r * 0.45, c.dy + r * 0.75)
+      ..close();
+    canvas.drawPath(inner, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_PinPainter old) => old.color != color;
 }
 
 class DepotPin extends StatelessWidget {
@@ -62,42 +103,87 @@ class DepotPin extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: const Color(0xFF263238),
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: Colors.white, width: 2),
-      boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+      color: AppColors.ink,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: Colors.white, width: 2.5),
+      boxShadow: AppShadows.soft,
     ),
-    alignment: Alignment.center,
-    child: const Icon(Icons.warehouse_rounded, color: Colors.white, size: 18),
+    child: const Icon(Icons.warehouse_rounded, color: Colors.white, size: 16),
   );
 }
 
-/// Xe của tài xế: mũi tên xoay theo hướng đi.
-class DriverPin extends StatelessWidget {
-  const DriverPin({required this.heading, super.key});
-  final double heading;
+/// Chấm xanh "vị trí của tôi" — có quầng mờ, và nón chỉ hướng khi đang di chuyển.
+class MyLocationDot extends StatelessWidget {
+  const MyLocationDot({this.heading, this.mapRotation = 0, super.key});
+
+  /// Hướng đi (độ). Null = đứng yên, không vẽ nón.
+  final double? heading;
+  final double mapRotation;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      if (heading != null)
+        Transform.rotate(
+          angle: (heading! + mapRotation) * math.pi / 180,
+          child: CustomPaint(size: const Size(64, 64), painter: _ConePainter()),
+        ),
+      Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A73E8),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 6)],
+        ),
+      ),
+    ],
+  );
+}
+
+class _ConePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size s) {
+    final c = s.center(Offset.zero);
+    final rect = Rect.fromCircle(center: c, radius: s.width / 2);
+    canvas.drawArc(
+      rect,
+      -math.pi / 2 - 0.5,
+      1.0,
+      true,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFF1A73E8).withValues(alpha: 0.45),
+            const Color(0xFF1A73E8).withValues(alpha: 0),
+          ],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Mũi tên dẫn đường (lúc đang chỉ đường) — luôn chỉ lên trên vì bản đồ xoay theo xe.
+class NavArrow extends StatelessWidget {
+  const NavArrow({super.key});
 
   @override
   Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
+    width: 46,
+    height: 46,
+    decoration: const BoxDecoration(
       color: Colors.white,
       shape: BoxShape.circle,
-      boxShadow: [
-        BoxShadow(
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35),
-          blurRadius: 12,
-          spreadRadius: 4,
-        ),
-      ],
+      boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 10)],
     ),
-    alignment: Alignment.center,
-    child: Transform.rotate(
-      angle: heading * math.pi / 180,
-      child: Icon(
-        Icons.navigation_rounded,
-        color: Theme.of(context).colorScheme.primary,
-        size: 26,
-      ),
+    child: const Icon(
+      Icons.navigation_rounded,
+      color: Color(0xFF1A73E8),
+      size: 30,
     ),
   );
 }

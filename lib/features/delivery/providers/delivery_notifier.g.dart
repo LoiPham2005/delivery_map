@@ -41,7 +41,7 @@ final class DeliveryNotifierProvider
   }
 }
 
-String _$deliveryNotifierHash() => r'6af7a72d8be4ec0214e4c0722831917072029ea9';
+String _$deliveryNotifierHash() => r'7c4f369280568542655ee54c718d1ed91a02105f';
 
 abstract class _$DeliveryNotifier extends $Notifier<DeliveryState> {
   DeliveryState build();
