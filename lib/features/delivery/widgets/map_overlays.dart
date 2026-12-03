@@ -105,7 +105,6 @@ class NavBanner extends ConsumerWidget {
     final steps = route?.steps;
     if (steps == null || steps.isEmpty) return const SizedBox.shrink();
     final step = steps[stepIndex.clamp(0, steps.length - 1)];
-    final then = stepIndex + 1 < steps.length ? steps[stepIndex + 1] : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,28 +148,6 @@ class NavBanner extends ConsumerWidget {
             ],
           ),
         ),
-        if (then != null && then.type != 'arrive')
-          Container(
-            // Bước rẽ kế tiếp ngay sau bước đang hiện (như "Then" của Google Maps),
-            // thẳng mép trái với băng chỉ dẫn.
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: const Color(0xFF095C42),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Sau đó',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(width: 6),
-                Icon(then.icon, color: Colors.white, size: 20),
-              ],
-            ),
-          ),
       ],
     ).animate().fadeIn(duration: 200.ms).slideY(begin: -0.2);
   }

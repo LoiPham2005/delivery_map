@@ -27,8 +27,17 @@ class BottomCard extends StatefulWidget {
 class _BottomCardState extends State<BottomCard>
     with SingleTickerProviderStateMixin {
   /// 0 = mở hết, 1 = thu gọn. Kéo tay thì đổi trực tiếp theo ngón tay.
-  late final _t = AnimationController(vsync: this);
+  // Tạo ngay trong initState. Để `late` (tạo lười) thì thẻ không thu gọn được
+  // (thanh dẫn đường dưới) lần đầu chạm tới _t là lúc dispose → tạo AnimationController
+  // trên widget đã gỡ → văng lỗi, đứng app khi tới nơi.
+  late final AnimationController _t;
   double? _fullH, _peekH;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = AnimationController(vsync: this);
+  }
 
   @override
   void dispose() {

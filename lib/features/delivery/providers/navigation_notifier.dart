@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter_tts/flutter_tts.dart';
@@ -13,7 +15,7 @@ import 'delivery_notifier.dart';
 part 'navigation_notifier.g.dart';
 
 /// Bán kính coi là "đã tới nơi".
-const arrivalRadiusM = 50.0;
+const arrivalRadiusM = 30.0;
 
 /// Lệch khỏi đường quá mức này → tính lại đường.
 const _offRouteM = 60.0;
@@ -116,6 +118,7 @@ class NavigationNotifier extends _$NavigationNotifier {
   LatLng? _lastPos;
   DateTime _lastReroute = DateTime(0);
   int _spokenStep = -1;
+  int _routeIdx = 0;
   bool _spokenSoon = false;
 
   // Giả lập: đang ở đoạn [_seg] → [_seg+1], tỉ lệ [_t].
@@ -125,9 +128,7 @@ class NavigationNotifier extends _$NavigationNotifier {
   @override
   NavState build() {
     ref.onDispose(() => _simTimer?.cancel());
-    _tts
-      ..setLanguage('vi-VN')
-      ..setSpeechRate(0.5);
+    _initTts();
     ref.listen(myLocationProvider, (_, loc) {
       if (!state.simulating && loc.position != null) {
         _onPosition(loc.position!);
@@ -168,6 +169,7 @@ class NavigationNotifier extends _$NavigationNotifier {
     ref.read(deliveryProvider.notifier).markStarted();
     _spokenStep = -1;
     _spokenSoon = false;
+    _routeIdx = 0;
     state = state.copyWith(mode: NavMode.navigating, stepIndex: 1);
     if (simulate) {
       _startSim();
@@ -214,9 +216,21 @@ class NavigationNotifier extends _$NavigationNotifier {
         .orders
         .firstWhere((o) => o.id == state.orderId);
 
-    // Tới nơi.
-    if (metersBetween(pos, order.location) <= arrivalRadiusM ||
-        metersBetween(pos, route.geometry.last) <= 25) {
+    // Còn bao xa: điểm gần nhất trên đường (chỉ dò TIẾN LÊN từ chỗ cũ) + phần còn lại.
+    final idx = _advanceOnRoute(route.geometry, pos);
+    final offBy = metersBetween(route.geometry[idx], pos);
+    if (offBy > _offRouteM && !state.simulating) {
+      _reroute();
+    }
+    final remaining =
+        metersBetween(pos, route.geometry[idx]) +
+        polylineLength(route.geometry.sublist(idx));
+
+    // Tới nơi: phải gần hết TUYẾN ĐƯỜNG. Trước đây chỉ cần cách nhà khách ≤ 50 m theo
+    // đường chim bay → đường vòng qua sát nhà rồi mới quay lại là báo "đã đến" sớm.
+    // Cách nhà ≤ 50 m chỉ được tính khi tuyến cũng còn rất ít (nhà lùi trong ngõ).
+    final toOrder = metersBetween(pos, order.location);
+    if (remaining <= 15 || (toOrder <= arrivalRadiusM && remaining <= 25)) {
       _stopSim();
       state = state.copyWith(
         mode: NavMode.arrived,
@@ -228,21 +242,11 @@ class NavigationNotifier extends _$NavigationNotifier {
       return;
     }
 
-    // Còn bao xa: tìm điểm gần nhất trên đường, cộng phần còn lại.
-    final idx = nearestIndex(route.geometry, pos);
-    final offBy = metersBetween(route.geometry[idx], pos);
-    if (offBy > _offRouteM && !state.simulating) {
-      _reroute();
-    }
-    final remaining =
-        metersBetween(pos, route.geometry[idx]) +
-        polylineLength(route.geometry.sublist(idx));
-
     // Bước rẽ kế: bỏ qua những chỗ rẽ đã đi qua (≤ 20 m hoặc nằm sau lưng).
     var step = state.stepIndex.clamp(0, route.steps.length - 1);
     while (step < route.steps.length - 1 &&
         (metersBetween(pos, route.steps[step].location) < 20 ||
-            nearestIndex(route.geometry, route.steps[step].location) < idx)) {
+            _stepIndexOnRoute(route, step) < idx)) {
       step++;
     }
     final toStep = metersBetween(pos, route.steps[step].location);
@@ -265,6 +269,42 @@ class NavigationNotifier extends _$NavigationNotifier {
     }
   }
 
+  /// Chỗ rẽ [step] nằm ở điểm thứ mấy trên tuyến. Dò từ chỗ rẽ trước trở đi để không
+  /// nhầm sang đoạn đường khác đi ngang qua đúng chỗ đó.
+  int _stepIndexOnRoute(NavRoute route, int step) {
+    final g = route.geometry;
+    final loc = route.steps[step].location;
+    var best = 0;
+    var bestD = double.infinity;
+    for (var i = 0; i < g.length; i++) {
+      final d = metersBetween(g[i], loc);
+      if (d < bestD - 0.5) {
+        bestD = d;
+        best = i;
+      }
+      if (bestD < 1) break; // điểm rẽ trùng đỉnh tuyến → lấy lần đầu gặp
+    }
+    return best;
+  }
+
+  /// Vị trí trên tuyến chỉ đi tiến. Tìm gần nhất trên CẢ tuyến dễ nhảy cóc sang đoạn
+  /// về sau khi đường vòng / quay đầu đi sát nhau → tưởng sắp tới, báo rẽ sớm.
+  int _advanceOnRoute(List<LatLng> g, LatLng p) {
+    var best = _routeIdx.clamp(0, g.length - 1);
+    var bestD = double.infinity;
+    final end = math.min(g.length, best + 60);
+    for (var i = best; i < end; i++) {
+      final d = metersBetween(g[i], p);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    // Lệch hẳn → dò lại toàn tuyến.
+    if (bestD > _offRouteM) best = nearestIndex(g, p);
+    return _routeIdx = best;
+  }
+
   Future<void> _reroute() async {
     if (DateTime.now().difference(_lastReroute).inSeconds < 10) return;
     _lastReroute = DateTime.now();
@@ -273,6 +313,7 @@ class NavigationNotifier extends _$NavigationNotifier {
     final route = await _fetchRoute(id);
     if (route == null || state.orderId != id) return;
     _speak('Đang tính lại đường');
+    _routeIdx = 0;
     state = state.copyWith(route: () => route, stepIndex: 1);
   }
 
@@ -296,6 +337,64 @@ class NavigationNotifier extends _$NavigationNotifier {
           : step.instruction,
     );
   }
+
+  /// Chọn giọng đọc tiếng Việt.
+  ///
+  /// Nhiều máy (vivo, Oppo, Xiaomi…) để mặc định engine đọc của hãng, không có tiếng
+  /// Việt → đọc giọng Trung. Nên: ưu tiên engine Google, rồi chọn giọng vi-VN chất
+  /// lượng cao nhất có trên máy.
+  Future<void> _initTts() async {
+    try {
+      if (Platform.isAndroid) {
+        final engines = (await _tts.getEngines as List?)?.cast<Object?>() ?? [];
+        if (engines.contains(_googleTts)) await _tts.setEngine(_googleTts);
+      }
+      await _tts.setLanguage('vi-VN');
+      await _tts.setSpeechRate(Platform.isIOS ? 0.52 : 0.5);
+      await _tts.setPitch(1.0);
+      await _tts.awaitSpeakCompletion(false);
+
+      final voices = ((await _tts.getVoices) as List? ?? [])
+          .whereType<Map<Object?, Object?>>()
+          .where(
+            (v) => '${v['locale']}'
+                .toLowerCase()
+                .replaceAll('_', '-')
+                .startsWith('vi'),
+          )
+          .toList();
+      if (voices.isEmpty) return; // máy chưa có giọng Việt → để engine tự xử
+      int score(Map<Object?, Object?> v) {
+        final q = '${v['quality']}'.toLowerCase();
+        final name = '${v['name']}'.toLowerCase();
+        var s = switch (q) {
+          'very high' || '500' => 50,
+          'high' || '400' => 40,
+          'normal' || '300' => 30,
+          _ => 20,
+        };
+        // Giọng "enhanced/premium" của iOS hay hơn hẳn giọng mặc định.
+        if (name.contains('enhanced') || name.contains('premium')) s += 20;
+        // Giọng cần mạng đọc hay nhưng chậm/mất khi sóng yếu → ưu tiên giọng có sẵn.
+        if ('${v['network_required']}' == '1' ||
+            '${v['network_required']}' == 'true') {
+          s -= 5;
+        }
+        return s;
+      }
+
+      voices.sort((a, b) => score(b) - score(a));
+      final best = voices.first;
+      await _tts.setVoice({
+        'name': '${best['name']}',
+        'locale': '${best['locale']}',
+      });
+    } catch (_) {
+      // Không chọn được giọng thì vẫn đọc bằng mặc định, không làm hỏng dẫn đường.
+    }
+  }
+
+  static const _googleTts = 'com.google.android.tts';
 
   void _speak(String text) {
     _tts.stop();

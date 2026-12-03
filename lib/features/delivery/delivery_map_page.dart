@@ -192,7 +192,19 @@ class DeliveryMapPage extends HookConsumerWidget {
       } else if (m == NavMode.arrived) {
         HapticFeedback.heavyImpact();
         following.value = false;
-        camera.flyTo(map.camera.center, _navZoom);
+        // Khung vừa đủ thấy xe + điểm giao.
+        final p = interp.pose.value?.position;
+        final id = ref.read(navigationProvider).orderId;
+        final o = ref
+            .read(deliveryProvider)
+            .orders
+            .where((e) => e.id == id)
+            .firstOrNull;
+        if (p != null && o != null) {
+          camera.fitBounds([p, o.location], fitPadding(), maxZoom: 18);
+        } else {
+          camera.flyTo(map.camera.center, _navZoom);
+        }
       } else if (m == NavMode.idle && prev?.$1 != NavMode.idle) {
         following.value = false;
         camera.flyTo(map.camera.center, map.camera.zoom.clamp(12, 16));
@@ -297,7 +309,9 @@ class DeliveryMapPage extends HookConsumerWidget {
               children: [
                 _tiles(style.url, style.filter),
                 if (style.labelsUrl != null) _tiles(style.labelsUrl!, null),
-                if (route != null && mode != NavMode.idle)
+                // Tới nơi thì bỏ đường xanh (như Google Maps) — chỉ còn xe + điểm giao.
+                if (route != null &&
+                    (mode == NavMode.preview || mode == NavMode.navigating))
                   RouteLayer(
                     geometry: route.geometry,
                     pose: interp.pose,
