@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -148,7 +151,9 @@ class NavBanner extends ConsumerWidget {
         ),
         if (then != null && then.type != 'arrive')
           Container(
-            margin: const EdgeInsets.only(top: 6, left: 10),
+            // Bước rẽ kế tiếp ngay sau bước đang hiện (như "Then" của Google Maps),
+            // thẳng mép trái với băng chỉ dẫn.
+            margin: const EdgeInsets.only(top: 6),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
               color: const Color(0xFF095C42),
@@ -208,6 +213,102 @@ class MapRoundButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// La bàn: chỉ hiện khi bản đồ đang xoay; kim đỏ luôn chỉ hướng Bắc.
+/// Chạm: đang xoay → Bắc lên trên; Bắc đang ở trên → xoay theo hướng xe.
+class CompassButton extends StatefulWidget {
+  const CompassButton({
+    required this.map,
+    required this.onTap,
+    this.alwaysVisible = false,
+    super.key,
+  });
+  final MapController map;
+  final VoidCallback onTap;
+
+  /// Hiện cả khi Bắc đang ở trên (để chạm chuyển sang xoay theo hướng xe).
+  final bool alwaysVisible;
+
+  @override
+  State<CompassButton> createState() => _CompassButtonState();
+}
+
+class _CompassButtonState extends State<CompassButton> {
+  StreamSubscription<MapEvent>? _sub;
+  double _rotation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.map.mapEventStream.listen((e) {
+      final r = e.camera.rotation;
+      if ((r - _rotation).abs() > 0.5) setState(() => _rotation = r);
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final off = (_rotation % 360).abs();
+    final visible = widget.alwaysVisible || (off > 1 && off < 359);
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 200),
+        child: Material(
+          color: Colors.white,
+          shape: const CircleBorder(),
+          elevation: 3,
+          shadowColor: Colors.black38,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: widget.onTap,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Transform.rotate(
+                angle: _rotation * math.pi / 180,
+                child: const CustomPaint(painter: _NeedlePainter()),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NeedlePainter extends CustomPainter {
+  const _NeedlePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    const w = 6.0, h = 15.0;
+    final north = Path()
+      ..moveTo(c.dx, c.dy - h)
+      ..lineTo(c.dx + w, c.dy)
+      ..lineTo(c.dx - w, c.dy)
+      ..close();
+    final south = Path()
+      ..moveTo(c.dx, c.dy + h)
+      ..lineTo(c.dx + w, c.dy)
+      ..lineTo(c.dx - w, c.dy)
+      ..close();
+    canvas
+      ..drawPath(north, Paint()..color = const Color(0xFFE53935))
+      ..drawPath(south, Paint()..color = const Color(0xFFB0B7C3));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Bảng chọn kiểu bản đồ (giống "Lớp bản đồ" của Google Maps).

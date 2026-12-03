@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -23,31 +24,93 @@ class BottomCard extends StatefulWidget {
   State<BottomCard> createState() => _BottomCardState();
 }
 
-class _BottomCardState extends State<BottomCard> {
-  bool _collapsed = false;
-  double _drag = 0;
+class _BottomCardState extends State<BottomCard>
+    with SingleTickerProviderStateMixin {
+  /// 0 = mở hết, 1 = thu gọn. Kéo tay thì đổi trực tiếp theo ngón tay.
+  late final _t = AnimationController(vsync: this);
+  double? _fullH, _peekH;
 
-  void _set(bool collapsed) {
-    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  double get _range => ((_fullH ?? 0) - (_peekH ?? 0)).clamp(1, 2000);
+
+  void _settle(double target) => _t.animateTo(
+    target,
+    duration: const Duration(milliseconds: 240),
+    curve: Curves.easeOutCubic,
+  );
+
+  void _onDragEnd(DragEndDetails e) {
+    final v = e.primaryVelocity ?? 0;
+    if (v.abs() > 400) {
+      _settle(v > 0 ? 1 : 0); // vuốt nhanh → theo hướng vuốt
+    } else {
+      _settle(_t.value > 0.5 ? 1 : 0); // thả chậm → về phía gần hơn
+    }
+  }
+
+  void _measuredFull(Size s) {
+    if (s.height != _fullH) setState(() => _fullH = s.height);
+  }
+
+  void _measuredPeek(Size s) {
+    if (s.height != _peekH) setState(() => _peekH = s.height);
   }
 
   @override
   Widget build(BuildContext context) {
     final peek = widget.peek;
     final canCollapse = peek != null;
+
     Widget body = widget.child;
     if (canCollapse) {
-      body = AnimatedCrossFade(
-        duration: const Duration(milliseconds: 260),
-        sizeCurve: Curves.easeOutCubic,
-        firstCurve: Curves.easeOut,
-        secondCurve: Curves.easeOut,
-        crossFadeState: _collapsed
-            ? CrossFadeState.showSecond
-            : CrossFadeState.showFirst,
-        firstChild: widget.child,
-        secondChild: peek,
-      );
+      final full = _MeasureSize(onSize: _measuredFull, child: widget.child);
+      final small = _MeasureSize(onSize: _measuredPeek, child: peek);
+      body = (_fullH == null || _peekH == null)
+          // Lần đầu: đo chiều cao 2 dạng (dạng gọn đo ngầm, không hiện).
+          ? Stack(
+              children: [
+                full,
+                Offstage(child: small),
+              ],
+            )
+          : AnimatedBuilder(
+              animation: _t,
+              builder: (context, _) {
+                final t = _t.value;
+                return SizedBox(
+                  height: _fullH! + (_peekH! - _fullH!) * t,
+                  child: ClipRect(
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: IgnorePointer(
+                            ignoring: t > 0.5,
+                            child: Opacity(opacity: 1 - t, child: full),
+                          ),
+                        ),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: IgnorePointer(
+                            ignoring: t <= 0.5,
+                            child: Opacity(opacity: t, child: small),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
     }
 
     final card = Container(
@@ -71,7 +134,7 @@ class _BottomCardState extends State<BottomCard> {
             // Thanh kéo: chạm để thu / mở.
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _set(!_collapsed),
+              onTap: () => _settle(_t.value > 0.5 ? 0 : 1),
               child: SizedBox(
                 height: 22,
                 child: Center(
@@ -93,19 +156,46 @@ class _BottomCardState extends State<BottomCard> {
 
     return (canCollapse
             ? GestureDetector(
-                onVerticalDragStart: (_) => _drag = 0,
-                onVerticalDragUpdate: (e) => _drag += e.delta.dy,
-                onVerticalDragEnd: (e) {
-                  final v = e.primaryVelocity ?? 0;
-                  if (v > 300 || _drag > 30) _set(true);
-                  if (v < -300 || _drag < -30) _set(false);
-                },
+                onVerticalDragStart: (_) => _t.stop(),
+                // Kéo xuống bao nhiêu px thì thẻ thấp đi bấy nhiêu px — bám tay.
+                onVerticalDragUpdate: (e) =>
+                    _t.value = (_t.value + e.delta.dy / _range).clamp(0.0, 1.0),
+                onVerticalDragEnd: _onDragEnd,
                 child: card,
               )
             : card)
         .animate()
         .slideY(begin: 0.25, duration: 280.ms, curve: Curves.easeOutCubic)
         .fadeIn(duration: 200.ms);
+  }
+}
+
+/// Báo kích thước con sau mỗi lần layout (để biết chiều cao thật của 2 dạng thẻ).
+class _MeasureSize extends SingleChildRenderObjectWidget {
+  const _MeasureSize({required this.onSize, required super.child});
+  final ValueChanged<Size> onSize;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasureSize(onSize);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasureSize r) =>
+      r.onSize = onSize;
+}
+
+class _RenderMeasureSize extends RenderProxyBox {
+  _RenderMeasureSize(this.onSize);
+  ValueChanged<Size> onSize;
+  Size? _last;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size == _last) return;
+    _last = size;
+    final s = size;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onSize(s));
   }
 }
 

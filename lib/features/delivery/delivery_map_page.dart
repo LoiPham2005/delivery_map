@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -39,6 +41,8 @@ class DeliveryMapPage extends HookConsumerWidget {
     final interp = useMemoized(PoseInterpolator.new);
     final mapReady = useRef(false);
     final following = useState(false);
+    // La bàn: true = Bắc luôn ở trên; false = bản đồ xoay theo hướng xe chạy.
+    final northUp = useState(false);
 
     // Chỉ theo dõi những gì làm đổi bố cục — không theo dõi vị trí xe.
     final d = ref.watch(deliveryProvider);
@@ -82,16 +86,24 @@ class DeliveryMapPage extends HookConsumerWidget {
     // ---- Vòng lặp từng khung hình: trượt xe + camera bám theo. ----
     final followRef = useRef(false);
     followRef.value = followingNow;
+    final northUpRef = useRef(false);
+    northUpRef.value = northUp.value;
     final vsync = useSingleTickerProvider();
     useEffect(() {
       final ticker = vsync.createTicker((elapsed) {
         interp.tick(elapsed);
         final p = interp.pose.value;
         if (p != null && followRef.value && mapReady.value) {
+          final north = northUpRef.value;
+          // Xoay dần về góc đích (đổi chế độ la bàn không bị giật một phát).
+          final cur = map.camera.rotation;
+          var diff = ((north ? 0.0 : -p.heading) - cur) % 360;
+          if (diff > 180) diff -= 360;
+          final rot = diff.abs() < 0.05 ? cur + diff : cur + diff * 0.18;
           map.moveAndRotate(
-            _ahead(p.position, p.heading),
+            north ? p.position : _ahead(p.position, p.heading),
             _navZoom,
-            -p.heading,
+            rot,
           );
         }
       })..start();
@@ -263,8 +275,9 @@ class DeliveryMapPage extends HookConsumerWidget {
                 backgroundColor: style.isDark
                     ? const Color(0xFF1F2937)
                     : AppColors.bg,
+                // Cho xoay bằng 2 ngón như Google Maps (la bàn hiện ra để xoay về Bắc).
                 interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                  flags: InteractiveFlag.all,
                 ),
                 onMapReady: () {
                   mapReady.value = true;
@@ -356,6 +369,39 @@ class DeliveryMapPage extends HookConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Như Google Maps: chạm lần 1 → Bắc lên trên, chạm lần nữa → xoay
+                    // theo hướng xe. Khi dẫn đường thì la bàn luôn hiện.
+                    CompassButton(
+                      map: map,
+                      alwaysVisible: navigating || northUp.value,
+                      onTap: () {
+                        final r = map.camera.rotation % 360;
+                        final isNorth = r < 1 || r > 359;
+                        final p = interp.pose.value;
+                        if (!isNorth) {
+                          northUp.value = true;
+                          if (!navigating) {
+                            camera.flyTo(
+                              map.camera.center,
+                              map.camera.zoom,
+                              duration: const Duration(milliseconds: 400),
+                            );
+                          }
+                        } else {
+                          northUp.value = false;
+                          if (!navigating && p != null) {
+                            camera.flyTo(
+                              p.position,
+                              math.max(map.camera.zoom, 16),
+                              rotation: -p.heading,
+                              duration: const Duration(milliseconds: 500),
+                            );
+                          }
+                        }
+                        if (navigating) following.value = true;
+                      },
+                    ),
+                    const SizedBox(height: 10),
                     MapRoundButton(
                       icon: Icons.layers_rounded,
                       tooltip: 'Loại bản đồ',
@@ -388,12 +434,38 @@ class DeliveryMapPage extends HookConsumerWidget {
               left: 0,
               right: 0,
               bottom: 0,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: KeyedSubtree(
-                  key: ValueKey('$mode$orderId'),
-                  child: bottom,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Đang dẫn đường mà người dùng kéo bản đồ đi chỗ khác → hiện nút
+                  // "Về giữa" như Google Maps để quay lại bám theo xe.
+                  if (navigating && !followingNow)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12, bottom: 10),
+                      child: FilledButton.icon(
+                        onPressed: () => following.value = true,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 42),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.brand,
+                          elevation: 3,
+                          shadowColor: Colors.black38,
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: const Icon(Icons.navigation_rounded, size: 18),
+                        label: const Text('Về giữa'),
+                      ),
+                    ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: KeyedSubtree(
+                      key: ValueKey('$mode$orderId'),
+                      child: bottom,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -411,9 +483,10 @@ class DeliveryMapPage extends HookConsumerWidget {
       urlTemplate: url,
       userAgentPackageName: 'com.loipd.delivery_map',
       maxNativeZoom: 19,
-      // Giữ sẵn tile quanh màn hình → xoay/trượt không lộ ô trống.
-      keepBuffer: 4,
-      panBuffer: 1,
+      // Phóng to/thu nhỏ là mỗi mức zoom phải tải + giải mã cả lố tile mới; buffer to
+      // thì số tile phải xử lý cùng lúc nhân lên → giật. Giữ vừa đủ.
+      keepBuffer: 2,
+      panBuffer: 0,
     );
     return filter == null
         ? layer
