@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/format.dart';
 import '../../core/geo.dart';
 import '../../design/app_theme.dart';
+import '../../shared/top_toast.dart';
 import 'models/order.dart';
 import 'providers/delivery_notifier.dart';
 import 'providers/navigation_notifier.dart';
@@ -69,11 +70,14 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
       if (file != null) photo.value = file;
     }
 
-    void done(String message) {
+    void done(String message, {bool ok = true}) {
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(
+      showTopToast(
         context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+        message,
+        icon: ok ? Icons.check_circle_rounded : Icons.error_rounded,
+        color: ok ? AppColors.success : AppColors.danger,
+      );
     }
 
     Future<void> confirm() async {
@@ -88,7 +92,7 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
             signature: png,
             at: position,
           );
-      done('Đã giao ${order.code} ✓');
+      done('Đã giao ${order.code}');
     }
 
     Future<void> fail() async {
@@ -126,7 +130,7 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
       ref
           .read(deliveryProvider.notifier)
           .markFailed(order.id, reason, at: position);
-      done('${order.code}: ${reason.label}');
+      done('${order.code}: ${reason.label}', ok: false);
     }
 
     return Scaffold(

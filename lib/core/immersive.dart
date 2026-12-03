@@ -27,8 +27,11 @@ class _AutoHideNavBarState extends State<AutoHideNavBar> {
         systemNavigationBarContrastEnforced: false,
       ),
     );
-    // Thanh hiện lại (vuốt mép) → hẹn ẩn tiếp.
-    SystemChrome.setSystemUIChangeCallback((visible) async => _schedule());
+    // Chỉ khi thanh HIỆN lại (vuốt mép) mới hẹn ẩn. Gọi cả lúc vừa ẩn xong thì
+    // ẩn → báo đổi → hẹn ẩn → … lặp mãi, cửa sổ app đổi kích thước liên tục.
+    SystemChrome.setSystemUIChangeCallback((visible) async {
+      if (visible) _schedule();
+    });
     _schedule();
   }
 

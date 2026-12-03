@@ -11,30 +11,155 @@ import '../providers/delivery_notifier.dart';
 import '../providers/navigation_notifier.dart';
 
 /// Khung thẻ trắng nổi ở đáy màn, chừa chỗ cho thanh điều hướng hệ thống.
-class BottomCard extends StatelessWidget {
-  const BottomCard({required this.child, super.key});
+///
+/// Có [peek] thì thẻ thu gọn được: vuốt xuống (hoặc chạm thanh kéo) → chỉ còn
+/// [peek] một dòng cho đỡ che bản đồ; vuốt lên → mở lại đầy đủ [child].
+class BottomCard extends StatefulWidget {
+  const BottomCard({required this.child, this.peek, super.key});
   final Widget child;
+  final Widget? peek;
 
   @override
-  Widget build(BuildContext context) =>
-      Container(
-            width: double.infinity,
-            padding: EdgeInsets.fromLTRB(
-              16,
-              16,
-              16,
-              12 + MediaQuery.viewPaddingOf(context).bottom,
+  State<BottomCard> createState() => _BottomCardState();
+}
+
+class _BottomCardState extends State<BottomCard> {
+  bool _collapsed = false;
+  double _drag = 0;
+
+  void _set(bool collapsed) {
+    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final peek = widget.peek;
+    final canCollapse = peek != null;
+    Widget body = widget.child;
+    if (canCollapse) {
+      body = AnimatedCrossFade(
+        duration: const Duration(milliseconds: 260),
+        sizeCurve: Curves.easeOutCubic,
+        firstCurve: Curves.easeOut,
+        secondCurve: Curves.easeOut,
+        crossFadeState: _collapsed
+            ? CrossFadeState.showSecond
+            : CrossFadeState.showFirst,
+        firstChild: widget.child,
+        secondChild: peek,
+      );
+    }
+
+    final card = Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        canCollapse ? 0 : 16,
+        16,
+        12 + MediaQuery.viewPaddingOf(context).bottom,
+      ),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (canCollapse)
+            // Thanh kéo: chạm để thu / mở.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _set(!_collapsed),
+              child: SizedBox(
+                height: 22,
+                child: Center(
+                  child: Container(
+                    width: 38,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: AppColors.line,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              ),
             ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              boxShadow: AppShadows.card,
-            ),
-            child: child,
-          )
-          .animate()
-          .slideY(begin: 0.25, duration: 280.ms, curve: Curves.easeOutCubic)
-          .fadeIn(duration: 200.ms);
+          body,
+        ],
+      ),
+    );
+
+    return (canCollapse
+            ? GestureDetector(
+                onVerticalDragStart: (_) => _drag = 0,
+                onVerticalDragUpdate: (e) => _drag += e.delta.dy,
+                onVerticalDragEnd: (e) {
+                  final v = e.primaryVelocity ?? 0;
+                  if (v > 300 || _drag > 30) _set(true);
+                  if (v < -300 || _drag < -30) _set(false);
+                },
+                child: card,
+              )
+            : card)
+        .animate()
+        .slideY(begin: 0.25, duration: 280.ms, curve: Curves.easeOutCubic)
+        .fadeIn(duration: 200.ms);
+  }
+}
+
+/// Theme cho nút rộng hết cỡ (Size.fromHeight) → đặt trong Row sẽ lỗi; nút ở dòng gọn
+/// phải tự co theo chữ.
+final _peekButton = FilledButton.styleFrom(
+  minimumSize: const Size(0, 40),
+  padding: const EdgeInsets.symmetric(horizontal: 14),
+);
+
+/// Dòng gọn khi thẻ thu nhỏ: số thứ tự · tên + dòng phụ · 1 nút chính.
+class _PeekRow extends StatelessWidget {
+  const _PeekRow({
+    required this.badge,
+    required this.title,
+    required this.subtitle,
+    this.action,
+  });
+
+  final Widget badge;
+  final String title;
+  final Widget subtitle;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        badge,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: text.titleSmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              DefaultTextStyle.merge(
+                style: text.bodySmall?.copyWith(color: AppColors.muted),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: subtitle,
+              ),
+            ],
+          ),
+        ),
+        if (action != null) ...[const SizedBox(width: 10), action!],
+      ],
+    );
+  }
 }
 
 /// Mặc định: đơn kế tiếp + một nút "Chỉ đường".
@@ -86,6 +211,17 @@ class NextStopCard extends ConsumerWidget {
 
     final index = d.stops.indexOf(next);
     return BottomCard(
+      peek: _PeekRow(
+        badge: _NumberBadge(index + 1, color: AppColors.accent),
+        title: next.customerName,
+        subtitle: Text(next.address),
+        action: FilledButton.icon(
+          onPressed: () => onGo(next),
+          style: _peekButton,
+          icon: const Icon(Icons.directions_rounded, size: 18),
+          label: const Text('Chỉ đường'),
+        ),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,20 +305,59 @@ class NextStopCard extends ConsumerWidget {
 
 /// Đã chọn 1 đơn: thời gian + quãng đường dự kiến, nút "Bắt đầu" (như Google Maps).
 class PlaceCard extends ConsumerWidget {
-  const PlaceCard({required this.onDeliver, super.key});
+  const PlaceCard({required this.orderId, required this.onDeliver, super.key});
+
+  /// Giữ mã đơn từ lúc tạo thẻ: khi bấm ✕, thẻ còn mờ dần vài trăm ms sau khi
+  /// trạng thái đã bỏ chọn đơn — không được đọc lại `nav.orderId` (đã là null).
+  final String orderId;
   final void Function(Order order) onDeliver;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final nav = ref.watch(navigationProvider);
     final d = ref.watch(deliveryProvider);
-    final o = d.orders.firstWhere((e) => e.id == nav.orderId);
+    final o = d.orders.where((e) => e.id == orderId).firstOrNull;
+    if (o == null) return const SizedBox.shrink();
     final index = d.stops.indexOf(o);
-    final route = nav.route;
+    // Đang mờ dần sau khi đổi / bỏ chọn đơn → không lấy đường của đơn khác.
+    final route = nav.orderId == orderId ? nav.route : null;
     final text = Theme.of(context).textTheme;
     final notifier = ref.read(navigationProvider.notifier);
+    final color = switch (o.status) {
+      OrderStatus.delivered => AppColors.success,
+      OrderStatus.failed => AppColors.danger,
+      OrderStatus.pending => AppColors.brand,
+    };
 
     return BottomCard(
+      peek: _PeekRow(
+        badge: _NumberBadge(index + 1, color: color),
+        title: o.customerName,
+        subtitle: route == null
+            ? Text(o.address)
+            : Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: formatDuration(route.durationS),
+                      style: const TextStyle(
+                        color: AppColors.success,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    TextSpan(text: ' · ${formatKm(route.distanceM)}'),
+                  ],
+                ),
+              ),
+        action: o.isPending
+            ? FilledButton.icon(
+                onPressed: route == null ? null : () => notifier.start(),
+                style: _peekButton,
+                icon: const Icon(Icons.navigation_rounded, size: 18),
+                label: const Text('Bắt đầu'),
+              )
+            : null,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -190,14 +365,7 @@ class PlaceCard extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _NumberBadge(
-                index + 1,
-                color: switch (o.status) {
-                  OrderStatus.delivered => AppColors.success,
-                  OrderStatus.failed => AppColors.danger,
-                  OrderStatus.pending => AppColors.brand,
-                },
-              ),
+              _NumberBadge(index + 1, color: color),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -219,7 +387,7 @@ class PlaceCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 10),
-          if (nav.loading)
+          if (nav.loading && nav.orderId == orderId)
             const _Skeleton()
           else if (route != null)
             Row(
@@ -355,16 +523,23 @@ class NavBottomBar extends ConsumerWidget {
 
 /// Tới nơi: hiện nút giao hàng to.
 class ArrivedCard extends ConsumerWidget {
-  const ArrivedCard({required this.onDeliver, super.key});
+  const ArrivedCard({
+    required this.orderId,
+    required this.onDeliver,
+    super.key,
+  });
+
+  final String orderId;
   final void Function(Order order) onDeliver;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final nav = ref.watch(navigationProvider);
     final o = ref
         .watch(deliveryProvider)
         .orders
-        .firstWhere((e) => e.id == nav.orderId);
+        .where((e) => e.id == orderId)
+        .firstOrNull;
+    if (o == null) return const SizedBox.shrink();
     final text = Theme.of(context).textTheme;
 
     return BottomCard(

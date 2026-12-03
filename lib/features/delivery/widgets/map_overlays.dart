@@ -316,20 +316,16 @@ class LocationPrompt extends ConsumerWidget {
     final loc = ref.watch(myLocationProvider);
     final notifier = ref.read(myLocationProvider.notifier);
     final (title, action, onTap) = switch (loc.status) {
-      LocationStatus.serviceOff => (
-        'Định vị đang tắt',
-        'Bật',
-        notifier.openSettings,
-      ),
+      LocationStatus.serviceOff => ('Định vị đang tắt', 'Bật', notifier.fix),
       LocationStatus.denied => (
         'Cho phép truy cập vị trí để chỉ đường',
         'Cho phép',
-        notifier.start,
+        notifier.fix,
       ),
       LocationStatus.deniedForever => (
         'Quyền vị trí đang bị chặn',
         'Mở cài đặt',
-        notifier.openSettings,
+        notifier.fix,
       ),
       _ => (null, null, null),
     };

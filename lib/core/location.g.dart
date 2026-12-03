@@ -45,7 +45,7 @@ final class MyLocationNotifierProvider
 }
 
 String _$myLocationNotifierHash() =>
-    r'22626ce873bbb93994d1a3c9952eefdce9d87ed7';
+    r'189f957d40c04915989b33b139b5711a39ba37b9';
 
 /// Vị trí thật của máy — xin quyền như Google Maps, rồi theo dõi liên tục.
 

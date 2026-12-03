@@ -133,6 +133,13 @@ class DeliveryMapPage extends HookConsumerWidget {
       return null;
     }, const []);
 
+    // Quay lại app (vd vừa bật quyền trong Cài đặt) → tự kiểm tra lại, hiện chấm xanh ngay.
+    useOnAppLifecycleStateChange((_, s) {
+      if (s == AppLifecycleState.resumed) {
+        ref.read(myLocationProvider.notifier).recheck();
+      }
+    });
+
     // Có vị trí lần đầu: đưa dữ liệu demo về gần, rồi khung bản đồ vừa đủ.
     final hadPosition = useRef(false);
     ref.listen(myLocationProvider.select((l) => l.position), (_, pos) async {
@@ -228,15 +235,17 @@ class DeliveryMapPage extends HookConsumerWidget {
     final stops = d.stops;
     final next = d.nextStop;
 
-    final bottom = switch (mode) {
+    // Mất đơn đang chọn (vd vừa bấm ✕) → quay về thẻ mặc định.
+    final shownMode = orderId == null ? NavMode.idle : mode;
+    final bottom = switch (shownMode) {
       NavMode.idle => NextStopCard(
         onGo: select,
         onShowList: () => showStopList(context, onPick: select),
         onShowSummary: report,
       ),
-      NavMode.preview => PlaceCard(onDeliver: deliver),
+      NavMode.preview => PlaceCard(orderId: orderId!, onDeliver: deliver),
       NavMode.navigating => const NavBottomBar(),
-      NavMode.arrived => ArrivedCard(onDeliver: deliver),
+      NavMode.arrived => ArrivedCard(orderId: orderId!, onDeliver: deliver),
     };
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -331,42 +340,47 @@ class DeliveryMapPage extends HookConsumerWidget {
                     TopSearchBar(onSearch: search, onReport: report),
                   const SizedBox(height: 10),
                   const LocationPrompt(),
-                  // Nút bản đồ góc trên bên phải — không bị thẻ dưới che.
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          MapRoundButton(
-                            icon: Icons.layers_rounded,
-                            tooltip: 'Loại bản đồ',
-                            onTap: () => showMapStyleSheet(context),
-                          ),
-                          const SizedBox(height: 10),
-                          MapRoundButton(
-                            icon: navigating && !followingNow
-                                ? Icons.navigation_rounded
-                                : Icons.my_location_rounded,
-                            tooltip: 'Vị trí của tôi',
-                            active: hasLocation || simulating,
-                            onTap: () {
-                              final p = interp.pose.value;
-                              if (navigating) {
-                                following.value = true;
-                              } else if (p != null) {
-                                camera.flyTo(p.position, 16.5);
-                              } else {
-                                ref.read(myLocationProvider.notifier).start();
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 ],
+              ),
+            ),
+
+            // Nút bản đồ: giữa mép phải theo chiều dọc — không vướng thanh tìm kiếm
+            // lẫn thẻ dưới. Align không nhận chạm ở chỗ trống → vẫn kéo bản đồ được.
+            Positioned(
+              right: 12,
+              top: 0,
+              bottom: 0,
+              // Hơi cao hơn giữa màn (y = -0.45) cho xa thẻ dưới.
+              child: Align(
+                alignment: const Alignment(0, -0.45),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    MapRoundButton(
+                      icon: Icons.layers_rounded,
+                      tooltip: 'Loại bản đồ',
+                      onTap: () => showMapStyleSheet(context),
+                    ),
+                    const SizedBox(height: 10),
+                    MapRoundButton(
+                      icon: navigating && !followingNow
+                          ? Icons.navigation_rounded
+                          : Icons.my_location_rounded,
+                      tooltip: 'Vị trí của tôi',
+                      active: hasLocation || simulating,
+                      onTap: () {
+                        final p = interp.pose.value;
+                        if (navigating) {
+                          following.value = true;
+                        } else if (p != null) {
+                          camera.flyTo(p.position, 16.5);
+                        } else {
+                          ref.read(myLocationProvider.notifier).start();
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
 
