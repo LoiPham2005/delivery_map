@@ -42,6 +42,7 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
       signature,
       () => signature.isNotEmpty,
     );
+    final hasProof = photo.value != null || hasSignature;
     final text = Theme.of(context).textTheme;
 
     // Xác nhận xa địa chỉ → cảnh báo (vẫn cho xác nhận, vị trí được lưu để đối soát).
@@ -50,23 +51,73 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
         : metersBetween(position, order.location);
     final farAway = distance != null && distance > 200;
 
-    Future<void> takePhoto() async {
-      final picker = ImagePicker();
-      XFile? file;
+    Future<XFile?> pick(ImageSource source) async {
       try {
-        file = await picker.pickImage(
-          source: ImageSource.camera,
+        return await ImagePicker().pickImage(
+          source: source,
           maxWidth: 1280,
           imageQuality: 70,
         );
       } on PlatformException {
-        // Máy ảo không có camera → chọn từ thư viện.
-        file = await picker.pickImage(
-          source: ImageSource.gallery,
-          maxWidth: 1280,
-          imageQuality: 70,
-        );
+        // Máy ảo không có camera / bị từ chối quyền → báo, không văng app.
+        if (context.mounted) {
+          showTopToast(
+            context,
+            source == ImageSource.camera
+                ? 'Không mở được camera'
+                : 'Không mở được thư viện ảnh',
+            icon: Icons.error_rounded,
+            color: AppColors.danger,
+          );
+        }
+        return null;
       }
+    }
+
+    /// Chạm ô ảnh → hỏi chụp mới hay lấy ảnh có sẵn trong máy.
+    Future<void> takePhoto() async {
+      final source = await showModalBottomSheet<ImageSource>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(
+                  Icons.photo_camera_rounded,
+                  color: AppColors.brand,
+                ),
+                title: const Text('Chụp ảnh'),
+                onTap: () => Navigator.pop(context, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.photo_library_rounded,
+                  color: AppColors.brand,
+                ),
+                title: const Text('Chọn từ thư viện'),
+                onTap: () => Navigator.pop(context, ImageSource.gallery),
+              ),
+              if (photo.value != null)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppColors.danger,
+                  ),
+                  title: const Text('Xoá ảnh'),
+                  onTap: () {
+                    photo.value = null;
+                    Navigator.pop(context);
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      );
+      if (source == null) return;
+      final file = await pick(source);
       if (file != null) photo.value = file;
     }
 
@@ -81,8 +132,8 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
     }
 
     Future<void> confirm() async {
-      final png = await signature.toPngBytes();
-      if (png == null) return;
+      // Chữ ký không bắt buộc: có thì lưu kèm.
+      final png = hasSignature ? await signature.toPngBytes() : null;
       HapticFeedback.mediumImpact();
       ref
           .read(deliveryProvider.notifier)
@@ -272,7 +323,7 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
             ),
           const SizedBox(height: 12),
           _Card(
-            title: '1. Ảnh hàng đã giao',
+            title: 'Ảnh hàng đã giao',
             child: InkWell(
               onTap: takePhoto,
               borderRadius: BorderRadius.circular(14),
@@ -296,7 +347,7 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
                           ),
                           SizedBox(height: 6),
                           Text(
-                            'Chạm để chụp',
+                            'Chụp hoặc chọn ảnh',
                             style: TextStyle(color: AppColors.brand),
                           ),
                         ],
@@ -312,7 +363,7 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
           ),
           const SizedBox(height: 12),
           _Card(
-            title: '2. Chữ ký người nhận',
+            title: 'Chữ ký người nhận (không bắt buộc)',
             action: TextButton(
               onPressed: signature.clear,
               child: const Text('Ký lại'),
@@ -362,12 +413,13 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
           children: [
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-              onPressed: hasSignature ? confirm : null,
+              // Cần ít nhất 1 bằng chứng: ảnh hoặc chữ ký (có cả 2 càng tốt).
+              onPressed: hasProof ? confirm : null,
               icon: Icon(
-                hasSignature ? Icons.check_rounded : Icons.draw_rounded,
+                hasProof ? Icons.check_rounded : Icons.add_a_photo_rounded,
               ),
               label: Text(
-                hasSignature ? 'Xác nhận đã giao' : 'Chờ khách ký tên',
+                hasProof ? 'Xác nhận đã giao' : 'Cần ảnh hoặc chữ ký',
               ),
             ),
             const SizedBox(height: 4),

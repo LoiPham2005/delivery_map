@@ -200,7 +200,7 @@ class DeliveryNotifier extends _$DeliveryNotifier {
   void confirmDelivered(
     String orderId, {
     required String? photoPath,
-    required Uint8List signature,
+    Uint8List? signature,
     LatLng? at,
   }) => _update(
     orderId,
