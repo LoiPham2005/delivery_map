@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:io';
 import 'dart:async';
 
@@ -119,6 +118,7 @@ class NavigationNotifier extends _$NavigationNotifier {
   DateTime _lastReroute = DateTime(0);
   int _spokenStep = -1;
   int _routeIdx = 0;
+  double _offM = 0;
   bool _spokenSoon = false;
 
   // Giả lập: đang ở đoạn [_seg] → [_seg+1], tỉ lệ [_t].
@@ -218,13 +218,12 @@ class NavigationNotifier extends _$NavigationNotifier {
 
     // Còn bao xa: điểm gần nhất trên đường (chỉ dò TIẾN LÊN từ chỗ cũ) + phần còn lại.
     final idx = _advanceOnRoute(route.geometry, pos);
-    final offBy = metersBetween(route.geometry[idx], pos);
-    if (offBy > _offRouteM && !state.simulating) {
+    if (_offM > _offRouteM && !state.simulating) {
       _reroute();
     }
     final remaining =
-        metersBetween(pos, route.geometry[idx]) +
-        polylineLength(route.geometry.sublist(idx));
+        metersBetween(pos, route.geometry[idx + 1]) +
+        polylineLength(route.geometry.sublist(idx + 1));
 
     // Tới nơi: phải gần hết TUYẾN ĐƯỜNG. Trước đây chỉ cần cách nhà khách ≤ 50 m theo
     // đường chim bay → đường vòng qua sát nhà rồi mới quay lại là báo "đã đến" sớm.
@@ -246,7 +245,7 @@ class NavigationNotifier extends _$NavigationNotifier {
     var step = state.stepIndex.clamp(0, route.steps.length - 1);
     while (step < route.steps.length - 1 &&
         (metersBetween(pos, route.steps[step].location) < 20 ||
-            _stepIndexOnRoute(route, step) < idx)) {
+            _stepIndexOnRoute(route, step) <= idx)) {
       step++;
     }
     final toStep = metersBetween(pos, route.steps[step].location);
@@ -287,22 +286,13 @@ class NavigationNotifier extends _$NavigationNotifier {
     return best;
   }
 
-  /// Vị trí trên tuyến chỉ đi tiến. Tìm gần nhất trên CẢ tuyến dễ nhảy cóc sang đoạn
-  /// về sau khi đường vòng / quay đầu đi sát nhau → tưởng sắp tới, báo rẽ sớm.
+  /// Xe đang ở đoạn nào của tuyến — chỉ đi tới (xem [advanceAlong]).
+  /// Lệch hẳn khỏi đường thì dò lại cả tuyến.
   int _advanceOnRoute(List<LatLng> g, LatLng p) {
-    var best = _routeIdx.clamp(0, g.length - 1);
-    var bestD = double.infinity;
-    final end = math.min(g.length, best + 60);
-    for (var i = best; i < end; i++) {
-      final d = metersBetween(g[i], p);
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    }
-    // Lệch hẳn → dò lại toàn tuyến.
-    if (bestD > _offRouteM) best = nearestIndex(g, p);
-    return _routeIdx = best;
+    var r = advanceAlong(g, _routeIdx, p);
+    if (r.offM > _offRouteM) r = advanceAlong(g, nearestSegment(g, p), p);
+    _offM = r.offM;
+    return _routeIdx = r.segment;
   }
 
   Future<void> _reroute() async {

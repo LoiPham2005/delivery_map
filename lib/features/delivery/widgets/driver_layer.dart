@@ -169,21 +169,12 @@ class _RouteLayerState extends State<RouteLayer> {
     if (!identical(old.geometry, widget.geometry)) _idx = 0;
   }
 
-  /// Tìm điểm gần xe nhất, chỉ dò tiến lên trong cửa sổ nhỏ → rẻ, chạy được mỗi khung.
+  /// Xe đang ở đoạn nào — chỉ đi tới (không nhảy sang chiều về ở chỗ quay đầu).
   int _advance(LatLng p) {
     final g = widget.geometry;
-    var best = _idx;
-    var bestD = double.infinity;
-    final end = math.min(g.length, _idx + 40);
-    for (var i = _idx; i < end; i++) {
-      final d = metersBetween(g[i], p);
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    }
-    if (bestD > 80) best = nearestIndex(g, p); // lệch xa → dò lại toàn tuyến
-    return _idx = best;
+    var r = advanceAlong(g, _idx, p);
+    if (r.offM > 80) r = advanceAlong(g, nearestSegment(g, p), p);
+    return _idx = r.segment;
   }
 
   Polyline _line(List<LatLng> pts) => Polyline(
