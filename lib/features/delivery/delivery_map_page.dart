@@ -460,9 +460,9 @@ class DeliveryMapPage extends HookConsumerWidget {
               right: 12,
               top: 0,
               bottom: 0,
-              // Hơi cao hơn giữa màn (y = -0.45) cho xa thẻ dưới.
+              // Hơi cao hơn giữa màn (y = -0.35) — đủ thấp để không lẹm băng chỉ dẫn.
               child: Align(
-                alignment: const Alignment(0, -0.45),
+                alignment: const Alignment(0, -0.35),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
