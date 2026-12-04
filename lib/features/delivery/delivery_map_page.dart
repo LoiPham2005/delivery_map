@@ -12,6 +12,7 @@ import '../../core/location.dart';
 import '../../core/map_style.dart';
 import '../../design/app_theme.dart';
 import 'confirm_delivery_page.dart';
+import '../../core/traffic.dart';
 import 'models/order.dart';
 import 'models/place.dart';
 import 'providers/saved_places_notifier.dart';
@@ -21,6 +22,7 @@ import 'providers/delivery_notifier.dart';
 import 'providers/navigation_notifier.dart';
 import 'summary_page.dart';
 import 'widgets/bottom_cards.dart';
+import 'services/route_traffic.dart';
 import 'widgets/driver_layer.dart';
 import 'widgets/map_markers.dart';
 import 'widgets/map_overlays.dart';
@@ -64,6 +66,12 @@ class DeliveryMapPage extends HookConsumerWidget {
       myLocationProvider.select((l) => (l.accuracyM / 10).round() * 10.0),
     );
     final style = ref.watch(mapStyleProvider);
+    final traffic = ref.watch(trafficProvider);
+    // Lớp giao thông tự tải lại 2 phút một lần cho số liệu mới.
+    final trafficReset = useMemoized(
+      () =>
+          Stream<void>.periodic(const Duration(minutes: 2)).asBroadcastStream(),
+    );
     final navigating = mode == NavMode.navigating;
     final followingNow = following.value && navigating;
 
@@ -369,6 +377,18 @@ class DeliveryMapPage extends HookConsumerWidget {
                 _tiles(context, style.url, style.filter),
                 if (style.labelsUrl != null)
                   _tiles(context, style.labelsUrl!, null),
+                if (traffic)
+                  TileLayer(
+                    urlTemplate: trafficTileUrl(dark: style.isDark),
+                    userAgentPackageName: 'com.goroute.delivery',
+                    maxNativeZoom: 18,
+                    retinaMode: RetinaMode.isHighDensity(context),
+                    reset: trafficReset,
+                    tileUpdateTransformer: TileUpdateTransformers.throttle(
+                      const Duration(milliseconds: 150),
+                    ),
+                    tileDisplay: const TileDisplay.instantaneous(),
+                  ),
                 // Tới nơi thì bỏ đường xanh (như Google Maps) — chỉ còn xe + điểm giao.
                 if (route != null &&
                     (mode == NavMode.preview || mode == NavMode.navigating))
@@ -376,6 +396,12 @@ class DeliveryMapPage extends HookConsumerWidget {
                     geometry: route.geometry,
                     pose: interp.pose,
                     trim: navigating,
+                    jams: [
+                      for (final j
+                          in ref.watch(routeTrafficProvider(route)).value ??
+                              const <TrafficSpan>[])
+                        (start: j.start, end: j.end, color: j.color),
+                    ],
                   ),
                 MarkerLayer(
                   rotate: true,

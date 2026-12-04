@@ -149,12 +149,16 @@ class RouteLayer extends StatefulWidget {
     required this.geometry,
     required this.pose,
     required this.trim,
+    this.jams = const [],
     super.key,
   });
 
   final List<LatLng> geometry;
   final ValueNotifier<Pose?> pose;
   final bool trim;
+
+  /// Khúc kẹt xe: (điểm đầu, điểm cuối trong `geometry`, màu) — tô đè lên đường xanh.
+  final List<({int start, int end, Color color})> jams;
 
   @override
   State<RouteLayer> createState() => _RouteLayerState();
@@ -185,19 +189,47 @@ class _RouteLayerState extends State<RouteLayer> {
     borderColor: const Color(0xFF0D47A1),
   );
 
+  /// Các khúc kẹt còn ở phía trước xe (`from` = đoạn xe đang đi, -1 = chưa đi).
+  List<Polyline> _jams(int from, LatLng? car) {
+    final g = widget.geometry;
+    return [
+      for (final j in widget.jams)
+        if (j.end > from)
+          Polyline(
+            points: [
+              if (car != null && j.start <= from) car,
+              ...g.sublist(
+                j.start <= from ? from + 1 : j.start,
+                j.end + 1,
+              ),
+            ],
+            strokeWidth: 7,
+            color: j.color,
+          ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.trim) {
-      return PolylineLayer(polylines: [_line(widget.geometry)]);
+      return PolylineLayer(
+        polylines: [_line(widget.geometry), ..._jams(-1, null)],
+      );
     }
     return ValueListenableBuilder<Pose?>(
       valueListenable: widget.pose,
       builder: (context, p, _) {
         final g = widget.geometry;
-        final pts = p == null
-            ? g
-            : [p.position, ...g.skip(_advance(p.position) + 1)];
-        return PolylineLayer(polylines: [_line(pts)]);
+        if (p == null) {
+          return PolylineLayer(polylines: [_line(g), ..._jams(-1, null)]);
+        }
+        final i = _advance(p.position);
+        return PolylineLayer(
+          polylines: [
+            _line([p.position, ...g.skip(i + 1)]),
+            ..._jams(i, p.position),
+          ],
+        );
       },
     );
   }

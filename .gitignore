@@ -46,3 +46,5 @@ app.*.map.json
 
 # FVM Version Cache
 .fvm/
+# API key — không đưa lên git (mẫu: env.example.json)
+env.json

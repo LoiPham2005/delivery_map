@@ -6,6 +6,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/connectivity.dart';
+import '../../../core/traffic.dart';
 import '../../../core/format.dart';
 import '../../../core/geo.dart';
 import '../../../core/location.dart';
@@ -401,6 +402,9 @@ Future<void> showMapStyleSheet(BuildContext context) =>
                         ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  const Divider(),
+                  const _TrafficToggle(),
                 ],
               ),
             ),
@@ -408,6 +412,82 @@ Future<void> showMapStyleSheet(BuildContext context) =>
         },
       ),
     );
+
+/// Bật / tắt lớp giao thông thời gian thực + chú thích màu.
+class _TrafficToggle extends ConsumerWidget {
+  const _TrafficToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(trafficProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: on,
+          onChanged: hasTrafficKey
+              ? (v) => ref.read(trafficProvider.notifier).set(v)
+              : null,
+          secondary: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFEBEE),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.traffic_rounded, color: Color(0xFFE53935)),
+          ),
+          title: const Text(
+            'Giao thông',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            hasTrafficKey
+                ? 'Mật độ xe thực tế, cập nhật vài phút một lần'
+                : 'Chưa cấu hình TomTom API key',
+          ),
+        ),
+        if (on)
+          const Padding(
+            padding: EdgeInsets.only(left: 56, top: 2),
+            child: Row(
+              children: [
+                _Legend(Color(0xFF2E7D32), 'Thông'),
+                SizedBox(width: 14),
+                _Legend(Color(0xFFF9A825), 'Chậm'),
+                SizedBox(width: 14),
+                _Legend(Color(0xFFD32F2F), 'Kẹt'),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend(this.color, this.label);
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 18,
+        height: 5,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+        ),
+      ),
+      const SizedBox(width: 5),
+      Text(label, style: const TextStyle(fontSize: 12.5)),
+    ],
+  );
+}
 
 /// Ảnh thu nhỏ: 1 tile Hà Nội (z13) của từng kiểu.
 class _StyleThumb extends StatelessWidget {
