@@ -33,7 +33,7 @@ class MapArt extends StatelessWidget {
         child: const _Chip(
           icon: Icons.inventory_2_rounded,
           color: AppColors.brand,
-          title: '12 đơn hôm nay',
+          title: '6 đơn hôm nay',
           sub: 'COD 5.350.000đ',
         ).animate(delay: 650.ms).fadeIn().slideY(begin: 0.3),
       ),

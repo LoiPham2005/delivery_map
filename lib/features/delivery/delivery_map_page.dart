@@ -307,8 +307,9 @@ class DeliveryMapPage extends HookConsumerWidget {
                 },
               ),
               children: [
-                _tiles(style.url, style.filter),
-                if (style.labelsUrl != null) _tiles(style.labelsUrl!, null),
+                _tiles(context, style.url, style.filter),
+                if (style.labelsUrl != null)
+                  _tiles(context, style.labelsUrl!, null),
                 // Tới nơi thì bỏ đường xanh (như Google Maps) — chỉ còn xe + điểm giao.
                 if (route != null &&
                     (mode == NavMode.preview || mode == NavMode.navigating))
@@ -366,6 +367,7 @@ class DeliveryMapPage extends HookConsumerWidget {
                   else
                     TopSearchBar(onSearch: search, onReport: report),
                   const SizedBox(height: 10),
+                  const OfflineBanner(),
                   const LocationPrompt(),
                 ],
               ),
@@ -492,15 +494,27 @@ class DeliveryMapPage extends HookConsumerWidget {
   static LatLng _ahead(LatLng p, double heading) =>
       const Distance().offset(p, 110, heading);
 
-  static Widget _tiles(String url, ColorFilter? filter) {
+  static Widget _tiles(BuildContext context, String url, ColorFilter? filter) {
     final layer = TileLayer(
       urlTemplate: url,
       userAgentPackageName: 'com.loipd.delivery_map',
       maxNativeZoom: 19,
+      // Ô bản đồ chỉ 256 px, điện thoại màn 3x phải phóng to gấp 3 → nhoè. Màn mật độ
+      // cao thì tải ô ở mức zoom kế tiếp (chi tiết gấp 4) rồi thu lại → nét gần gấp đôi.
+      retinaMode: RetinaMode.isHighDensity(context),
       // Phóng to/thu nhỏ là mỗi mức zoom phải tải + giải mã cả lố tile mới; buffer to
       // thì số tile phải xử lý cùng lúc nhân lên → giật. Giữ vừa đủ.
       keepBuffer: 2,
       panBuffer: 0,
+      // Mặc định mỗi khung hình (60 lần/giây) lúc kéo/zoom đều tính lại cần ô nào, tạo
+      // widget cho ô mới, dọn ô cũ → khung hình nặng, giật. Gom lại tối đa ~7 lần/giây:
+      // bản đồ vẫn trượt/zoom theo tay 60 fps, chỉ việc nạp ô mới là thưa ra.
+      tileUpdateTransformer: TileUpdateTransformers.throttle(
+        const Duration(milliseconds: 150),
+      ),
+      // Mỗi ô hiện mờ dần = thêm 1 hiệu ứng chạy cho từng ô (lúc zoom có hàng chục ô
+      // cùng lúc). Hiện thẳng cho nhẹ.
+      tileDisplay: const TileDisplay.instantaneous(),
     );
     return filter == null
         ? layer

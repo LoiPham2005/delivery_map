@@ -18,7 +18,7 @@ void main() {
     expect(plan.fromRoadNetwork, isFalse);
     expect(plan.orderIds.toSet(), orders.map((o) => o.id).toSet());
     expect(plan.orderIds.length, orders.length);
-    // Khép vòng: kho → 12 điểm → kho.
+    // Khép vòng: kho → mọi điểm → kho.
     expect(plan.legs.length, orders.length + 1);
     expect(plan.geometry.first, mockDepot.location);
     expect(plan.geometry.last, mockDepot.location);

@@ -30,7 +30,7 @@ lib/
     delivery_map_page, confirm_delivery_page, summary_page
 ```
 
-State + DI bằng Riverpod 3 (codegen) + flutter_hooks. Dữ liệu đơn là dữ liệu giả trong máy (12 đơn quanh Cầu Giấy – Ba Đình – Đống Đa); thay `mock_orders.dart` bằng API là chạy với backend thật.
+State + DI bằng Riverpod 3 (codegen) + flutter_hooks. Dữ liệu đơn là dữ liệu giả trong máy (6 đơn quanh Cầu Giấy – Ba Đình – Đống Đa); thay `mock_orders.dart` bằng API là chạy với backend thật.
 
 ## Chạy
 

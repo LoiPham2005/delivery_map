@@ -119,8 +119,10 @@ class DeliveryNotifier extends _$DeliveryNotifier {
     _relocated = true;
     final shift = metersBetween(me, state.depot.location);
     if (shift < 30000) return;
-    final dLat = me.latitude - state.depot.location.latitude;
-    final dLng = me.longitude - state.depot.location.longitude;
+    // Kho đặt lệch ~400 m về phía tây nam, không trùng đúng chỗ người dùng — trùng thì
+    // ô kho đen nằm ngay dưới chấm xanh, trông như chấm xanh có khung đen.
+    final dLat = me.latitude - 0.003 - state.depot.location.latitude;
+    final dLng = me.longitude - 0.003 - state.depot.location.longitude;
     LatLng move(LatLng p) => LatLng(p.latitude + dLat, p.longitude + dLng);
     state = DeliveryState(
       depot: Depot(name: 'Kho gần bạn', location: move(state.depot.location)),

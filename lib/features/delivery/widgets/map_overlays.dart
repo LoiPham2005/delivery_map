@@ -5,11 +5,13 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/connectivity.dart';
 import '../../../core/format.dart';
 import '../../../core/geo.dart';
 import '../../../core/location.dart';
 import '../../../core/map_style.dart';
 import '../../../design/app_theme.dart';
+import '../../../shared/top_toast.dart';
 import '../models/order.dart';
 import '../providers/delivery_notifier.dart';
 import '../providers/navigation_notifier.dart';
@@ -386,6 +388,60 @@ class _StyleThumb extends StatelessWidget {
 }
 
 /// Nhắc bật định vị (khi chưa có quyền / GPS đang tắt).
+/// Thanh đỏ báo máy mất mạng — bản đồ, chỉ đường, tối ưu tuyến đều cần mạng.
+/// Có mạng lại thì tự ẩn và báo "Đã có mạng trở lại".
+class OfflineBanner extends ConsumerWidget {
+  const OfflineBanner({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(onlineProvider, (prev, next) {
+      if (prev?.value == false && next.value == true) {
+        showTopToast(context, 'Đã có mạng trở lại', icon: Icons.wifi_rounded);
+      }
+    });
+    // Chưa biết (đang kiểm tra) thì coi như có mạng, khỏi nháy thanh đỏ lúc mở app.
+    final online = ref.watch(onlineProvider).value ?? true;
+    if (online) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        decoration: BoxDecoration(
+          color: AppColors.danger,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: AppShadows.card,
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.wifi_off_rounded, color: Colors.white, size: 22),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Không có kết nối mạng',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    'Bật Wi-Fi hoặc dữ liệu di động để tải bản đồ và chỉ đường',
+                    style: TextStyle(color: Colors.white, fontSize: 12.5),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ).animate().fadeIn().slideY(begin: -0.3),
+    );
+  }
+}
+
 class LocationPrompt extends ConsumerWidget {
   const LocationPrompt({super.key});
 
