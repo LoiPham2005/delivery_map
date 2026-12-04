@@ -13,6 +13,8 @@ import '../../../core/map_style.dart';
 import '../../../design/app_theme.dart';
 import '../../../shared/top_toast.dart';
 import '../models/order.dart';
+import '../models/place.dart';
+import '../providers/saved_places_notifier.dart';
 import '../providers/delivery_notifier.dart';
 import '../providers/navigation_notifier.dart';
 
@@ -53,7 +55,7 @@ class TopSearchBar extends ConsumerWidget {
               const SizedBox(width: 12),
               const Expanded(
                 child: Text(
-                  'Tìm đơn, khách, địa chỉ…',
+                  'Tìm đơn hoặc địa điểm…',
                   style: TextStyle(color: AppColors.muted, fontSize: 15.5),
                 ),
               ),
@@ -685,6 +687,159 @@ class _StopRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Lưu / sửa địa điểm: đặt tên + chọn biểu tượng hiện trên bản đồ.
+Future<void> showSavePlaceSheet(BuildContext context, Place place) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => _SavePlaceSheet(place),
+    );
+
+class _SavePlaceSheet extends ConsumerStatefulWidget {
+  const _SavePlaceSheet(this.place);
+  final Place place;
+
+  @override
+  ConsumerState<_SavePlaceSheet> createState() => _SavePlaceSheetState();
+}
+
+class _SavePlaceSheetState extends ConsumerState<_SavePlaceSheet> {
+  late final _name = TextEditingController(text: widget.place.name);
+  late PlaceIcon _icon = widget.place.icon ?? PlaceIcon.star;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim().isEmpty
+        ? widget.place.name
+        : _name.text.trim();
+    final saved = await ref
+        .read(savedPlacesProvider.notifier)
+        .save(widget.place, name: name, icon: _icon);
+    ref.read(navigationProvider.notifier).updatePlace(saved);
+    if (!mounted) return;
+    Navigator.pop(context);
+    showTopToast(
+      context,
+      'Đã lưu "$name"',
+      icon: _icon.icon,
+      color: _icon.color,
+    );
+  }
+
+  Future<void> _remove() async {
+    await ref.read(savedPlacesProvider.notifier).remove(widget.place.savedId!);
+    ref.read(navigationProvider.notifier).updatePlace(widget.place.unsaved());
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.place.isSaved ? 'Sửa địa điểm' : 'Lưu địa điểm',
+              style: text.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _name,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'Tên gợi nhớ',
+                filled: true,
+                fillColor: AppColors.bg,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Biểu tượng trên bản đồ', style: text.labelLarge),
+            const SizedBox(height: 10),
+            GridView.count(
+              crossAxisCount: 4,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 0.95,
+              children: [
+                for (final i in PlaceIcon.values)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => setState(() => _icon = i),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      decoration: BoxDecoration(
+                        color: i == _icon
+                            ? i.color.withValues(alpha: 0.12)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: i == _icon ? i.color : AppColors.line,
+                          width: i == _icon ? 2 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: i.color,
+                            child: Icon(i.icon, color: Colors.white, size: 20),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            i.label,
+                            style: const TextStyle(fontSize: 12),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _save,
+              icon: const Icon(Icons.bookmark_rounded),
+              label: const Text('Lưu'),
+            ),
+            if (widget.place.isSaved)
+              TextButton.icon(
+                onPressed: _remove,
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Xoá khỏi đã lưu'),
+              ),
+          ],
+        ),
       ),
     );
   }

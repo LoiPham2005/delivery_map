@@ -19,6 +19,9 @@ class OrderPin extends StatelessWidget {
   });
 
   final Order order;
+
+  /// Số thứ tự giao — không vẽ lên ghim nữa (đã có biểu tượng), giữ để đọc cho
+  /// trình đọc màn hình.
   final String label;
   final bool selected;
   final bool next;
@@ -30,35 +33,30 @@ class OrderPin extends StatelessWidget {
       OrderStatus.failed => AppColors.danger,
       OrderStatus.pending => next ? AppColors.accent : AppColors.brand,
     };
+    // Đơn chờ giao: biểu tượng gói hàng (thứ tự giao xem ở thẻ / danh sách).
     final icon = switch (order.status) {
       OrderStatus.delivered => Icons.check_rounded,
       OrderStatus.failed => Icons.close_rounded,
-      OrderStatus.pending => null,
+      OrderStatus.pending => Icons.inventory_2_rounded,
     };
     final dim = !order.isPending && !selected;
-    return AnimatedScale(
-      scale: selected ? 1.25 : 1,
-      alignment: Alignment.bottomCenter,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutBack,
-      child: Opacity(
-        opacity: dim ? 0.75 : 1,
-        child: CustomPaint(
-          painter: _PinPainter(color),
-          child: SizedBox.fromSize(
-            size: pinSize,
-            child: Align(
-              alignment: const Alignment(0, -0.42),
-              child: icon != null
-                  ? Icon(icon, color: Colors.white, size: 18)
-                  : Text(
-                      label,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                      ),
-                    ),
+    return Semantics(
+      label: 'Điểm giao $label',
+      child: AnimatedScale(
+        scale: selected ? 1.25 : 1,
+        alignment: Alignment.bottomCenter,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutBack,
+        child: Opacity(
+          opacity: dim ? 0.75 : 1,
+          child: CustomPaint(
+            painter: _PinPainter(color),
+            child: SizedBox.fromSize(
+              size: pinSize,
+              child: Align(
+                alignment: const Alignment(0, -0.42),
+                child: Icon(icon, color: Colors.white, size: 18),
+              ),
             ),
           ),
         ),
@@ -95,6 +93,52 @@ class _PinPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PinPainter old) => old.color != color;
+}
+
+/// Ghim đỏ cho điểm vừa chọn (nhấn giữ / tìm kiếm) chưa lưu.
+class DroppedPin extends StatelessWidget {
+  const DroppedPin({super.key});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _PinPainter(const Color(0xFFEA4335)),
+    child: SizedBox.fromSize(
+      size: pinSize,
+      child: const Align(
+        alignment: Alignment(0, -0.42),
+        child: Icon(Icons.circle, color: Colors.white, size: 10),
+      ),
+    ),
+  );
+}
+
+/// Địa điểm đã lưu: tròn màu theo biểu tượng người dùng chọn.
+class SavedPlacePin extends StatelessWidget {
+  const SavedPlacePin({
+    required this.icon,
+    required this.color,
+    this.selected = false,
+    super.key,
+  });
+  final IconData icon;
+  final Color color;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: selected ? 1.25 : 1,
+    duration: const Duration(milliseconds: 200),
+    child: Container(
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2.5),
+        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4)],
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, color: Colors.white, size: 17),
+    ),
+  );
 }
 
 class DepotPin extends StatelessWidget {

@@ -42,7 +42,7 @@ final class NavigationNotifierProvider
 }
 
 String _$navigationNotifierHash() =>
-    r'2205f3d6b751097a305acc7cdd2c623252c4778f';
+    r'fa09baf9e1b9117d81dbadf7628b4bc6501c527a';
 
 abstract class _$NavigationNotifier extends $Notifier<NavState> {
   NavState build();

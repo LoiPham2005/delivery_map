@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/geo.dart';
 import '../../design/app_theme.dart';
 import 'models/order.dart';
+import 'order_detail_page.dart';
 import 'providers/delivery_notifier.dart';
 import 'providers/navigation_notifier.dart';
 
@@ -135,6 +136,12 @@ class SummaryPage extends ConsumerWidget {
                 for (final (i, o) in d.stops.indexed) ...[
                   if (i > 0) const Divider(indent: 60),
                   ListTile(
+                    // Chạm để xem chi tiết: ảnh, chữ ký, vị trí lúc xác nhận.
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => OrderDetailPage(orderId: o.id),
+                      ),
+                    ),
                     leading: Icon(
                       switch (o.status) {
                         OrderStatus.delivered => Icons.check_circle_rounded,
@@ -159,20 +166,16 @@ class SummaryPage extends ConsumerWidget {
                       OrderStatus.failed => o.proof!.failReason!.label,
                       OrderStatus.pending => 'Chưa giao',
                     }),
-                    trailing: o.codAmount > 0
-                        ? Text(
-                            formatMoney(o.codAmount),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: o.status == OrderStatus.delivered
-                                  ? AppColors.success
-                                  : AppColors.muted,
-                              decoration: o.status == OrderStatus.failed
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                          )
-                        : null,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (o.codAmount > 0) _money(o),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.muted,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -193,6 +196,19 @@ class SummaryPage extends ConsumerWidget {
     );
   }
 }
+
+Widget _money(Order o) => Text(
+  formatMoney(o.codAmount),
+  style: TextStyle(
+    fontWeight: FontWeight.w600,
+    color: o.status == OrderStatus.delivered
+        ? AppColors.success
+        : AppColors.muted,
+    decoration: o.status == OrderStatus.failed
+        ? TextDecoration.lineThrough
+        : null,
+  ),
+);
 
 class _Stat extends StatelessWidget {
   const _Stat({

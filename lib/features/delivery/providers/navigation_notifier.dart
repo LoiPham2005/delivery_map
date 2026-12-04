@@ -8,6 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../core/geo.dart';
 import '../../../core/location.dart';
 import '../models/nav_route.dart';
+import '../models/place.dart';
 import '../services/routing_service.dart';
 import 'delivery_notifier.dart';
 
@@ -37,6 +38,7 @@ class NavState {
   const NavState({
     this.mode = NavMode.idle,
     this.orderId,
+    this.place,
     this.route,
     this.loading = false,
     this.stepIndex = 0,
@@ -51,6 +53,9 @@ class NavState {
 
   final NavMode mode;
   final String? orderId;
+
+  /// Đích là một địa điểm bất kỳ (nhấn giữ bản đồ / tìm kiếm / đã lưu), không phải đơn.
+  final Place? place;
   final NavRoute? route;
   final bool loading;
 
@@ -79,6 +84,7 @@ class NavState {
   NavState copyWith({
     NavMode? mode,
     String? Function()? orderId,
+    Place? Function()? place,
     NavRoute? Function()? route,
     bool? loading,
     int? stepIndex,
@@ -92,6 +98,7 @@ class NavState {
   }) => NavState(
     mode: mode ?? this.mode,
     orderId: orderId != null ? orderId() : this.orderId,
+    place: place != null ? place() : this.place,
     route: route != null ? route() : this.route,
     loading: loading ?? this.loading,
     stepIndex: stepIndex ?? this.stepIndex,
@@ -148,6 +155,7 @@ class NavigationNotifier extends _$NavigationNotifier {
     state = state.copyWith(
       mode: NavMode.preview,
       orderId: () => orderId,
+      place: () => null,
       route: () => null,
       loading: true,
       simulating: false,
@@ -163,10 +171,40 @@ class NavigationNotifier extends _$NavigationNotifier {
     );
   }
 
+  /// Chọn một địa điểm bất kỳ → xem trước đường đi tới đó.
+  Future<void> previewPlace(Place place) async {
+    _stopSim();
+    state = state.copyWith(
+      mode: NavMode.preview,
+      orderId: () => null,
+      place: () => place,
+      route: () => null,
+      loading: true,
+      simulating: false,
+      simPosition: () => null,
+    );
+    final route = await _routeTo(place.location);
+    if (state.place?.location != place.location) return; // đã chọn chỗ khác
+    state = state.copyWith(
+      route: () => route,
+      loading: false,
+      remainingM: route?.distanceM ?? 0,
+      remainingS: route?.durationS ?? 0,
+    );
+  }
+
+  /// Cập nhật tên / trạng thái lưu của địa điểm đang chọn (vd vừa tra xong địa chỉ).
+  void updatePlace(Place place) {
+    if (state.place?.location != place.location) return;
+    state = state.copyWith(place: () => place);
+  }
+
   /// Bấm "Bắt đầu". [simulate] = cho xe tự chạy (demo trên máy ảo).
   Future<void> start({bool simulate = false}) async {
-    if (state.route == null || state.orderId == null) return;
-    ref.read(deliveryProvider.notifier).markStarted();
+    if (state.route == null || _destination == null) return;
+    if (state.orderId != null) {
+      ref.read(deliveryProvider.notifier).markStarted();
+    }
     _spokenStep = -1;
     _spokenSoon = false;
     _routeIdx = 0;
@@ -211,10 +249,8 @@ class NavigationNotifier extends _$NavigationNotifier {
     if (route == null) return;
 
     final driven = prev == null ? 0.0 : metersBetween(prev, pos);
-    final order = ref
-        .read(deliveryProvider)
-        .orders
-        .firstWhere((o) => o.id == state.orderId);
+    final dest = _destination;
+    if (dest == null) return;
 
     // Còn bao xa: điểm gần nhất trên đường (chỉ dò TIẾN LÊN từ chỗ cũ) + phần còn lại.
     final idx = _advanceOnRoute(route.geometry, pos);
@@ -228,7 +264,7 @@ class NavigationNotifier extends _$NavigationNotifier {
     // Tới nơi: phải gần hết TUYẾN ĐƯỜNG. Trước đây chỉ cần cách nhà khách ≤ 50 m theo
     // đường chim bay → đường vòng qua sát nhà rồi mới quay lại là báo "đã đến" sớm.
     // Cách nhà ≤ 50 m chỉ được tính khi tuyến cũng còn rất ít (nhà lùi trong ngõ).
-    final toOrder = metersBetween(pos, order.location);
+    final toOrder = metersBetween(pos, dest.location);
     // Chạy thử: xe giả chạy đúng trên đường, không sai số GPS → đi hết tuyến rồi mới
     // báo tới (dừng sớm 20–30 m trông như lệch khỏi điểm giao).
     final arrived = state.simulating
@@ -242,7 +278,7 @@ class NavigationNotifier extends _$NavigationNotifier {
         remainingM: 0,
         remainingS: 0,
       );
-      _speak('Bạn đã đến nơi. ${order.customerName}');
+      _speak('Bạn đã đến nơi. ${dest.name}');
       return;
     }
 
@@ -306,20 +342,41 @@ class NavigationNotifier extends _$NavigationNotifier {
   Future<void> _reroute() async {
     if (DateTime.now().difference(_lastReroute).inSeconds < 10) return;
     _lastReroute = DateTime.now();
-    final id = state.orderId;
-    if (id == null) return;
-    final route = await _fetchRoute(id);
-    if (route == null || state.orderId != id) return;
+    final dest = _destination;
+    if (dest == null) return;
+    final route = await _routeTo(dest.location);
+    if (route == null || _destination?.location != dest.location) return;
     _speak('Đang tính lại đường');
     _routeIdx = 0;
     state = state.copyWith(route: () => route, stepIndex: 1);
   }
 
   Future<NavRoute?> _fetchRoute(String orderId) async {
-    final d = ref.read(deliveryProvider);
-    final order = d.orders.firstWhere((o) => o.id == orderId);
-    final from = currentPosition ?? d.origin;
-    return ref.read(routingServiceProvider).directions(from, order.location);
+    final order = ref
+        .read(deliveryProvider)
+        .orders
+        .firstWhere((o) => o.id == orderId);
+    return _routeTo(order.location);
+  }
+
+  Future<NavRoute?> _routeTo(LatLng to) {
+    final from = currentPosition ?? ref.read(deliveryProvider).origin;
+    return ref.read(routingServiceProvider).directions(from, to);
+  }
+
+  /// Đích hiện tại: đơn đang chọn, hoặc địa điểm đang chọn.
+  ({LatLng location, String name})? get _destination {
+    final id = state.orderId;
+    if (id != null) {
+      final o = ref
+          .read(deliveryProvider)
+          .orders
+          .where((e) => e.id == id)
+          .firstOrNull;
+      return o == null ? null : (location: o.location, name: o.customerName);
+    }
+    final p = state.place;
+    return p == null ? null : (location: p.location, name: p.name);
   }
 
   // ---------------- Giọng nói ----------------

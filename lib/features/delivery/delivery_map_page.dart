@@ -13,6 +13,9 @@ import '../../core/map_style.dart';
 import '../../design/app_theme.dart';
 import 'confirm_delivery_page.dart';
 import 'models/order.dart';
+import 'models/place.dart';
+import 'providers/saved_places_notifier.dart';
+import 'services/place_service.dart';
 import 'order_search_page.dart';
 import 'providers/delivery_notifier.dart';
 import 'providers/navigation_notifier.dart';
@@ -49,6 +52,8 @@ class DeliveryMapPage extends HookConsumerWidget {
     final mode = ref.watch(navigationProvider.select((n) => n.mode));
     final orderId = ref.watch(navigationProvider.select((n) => n.orderId));
     final route = ref.watch(navigationProvider.select((n) => n.route));
+    final place = ref.watch(navigationProvider.select((n) => n.place));
+    final savedPlaces = ref.watch(savedPlacesProvider);
     final simulating = ref.watch(
       navigationProvider.select((n) => n.simulating),
     );
@@ -67,7 +72,7 @@ class DeliveryMapPage extends HookConsumerWidget {
 
     // Khung nhìn chừa chỗ cho thanh trên + thẻ dưới.
     EdgeInsets fitPadding() =>
-        EdgeInsets.fromLTRB(48, padding.top + 90, 88, screen.height * 0.42);
+        EdgeInsets.fromLTRB(48, padding.top + 140, 88, screen.height * 0.42);
 
     void fit(List<LatLng> pts) {
       if (!mapReady.value || pts.isEmpty) return;
@@ -200,8 +205,10 @@ class DeliveryMapPage extends HookConsumerWidget {
             .orders
             .where((e) => e.id == id)
             .firstOrNull;
-        if (p != null && o != null) {
-          camera.fitBounds([p, o.location], fitPadding(), maxZoom: 18);
+        final dest =
+            o?.location ?? ref.read(navigationProvider).place?.location;
+        if (p != null && dest != null) {
+          camera.fitBounds([p, dest], fitPadding(), maxZoom: 18);
         } else {
           camera.flyTo(map.camera.center, _navZoom);
         }
@@ -245,11 +252,36 @@ class DeliveryMapPage extends HookConsumerWidget {
       }
     }
 
+    void goToPlace(Place p) {
+      HapticFeedback.selectionClick();
+      ref.read(navigationProvider.notifier).previewPlace(p);
+    }
+
+    /// Nhấn giữ bản đồ → thả ghim, tra địa chỉ, xem đường tới đó.
+    Future<void> pickPoint(LatLng at) async {
+      HapticFeedback.mediumImpact();
+      final nav = ref.read(navigationProvider.notifier);
+      final draft = Place(name: 'Điểm đã chọn', location: at);
+      nav.previewPlace(draft);
+      final found = await ref.read(placeServiceProvider).reverse(at);
+      final current = ref.read(navigationProvider).place;
+      if (found != null && current != null && !current.isSaved) {
+        nav.updatePlace(
+          current.copyWith(name: found.name, address: found.address),
+        );
+      }
+    }
+
     Future<void> search() async {
-      final picked = await Navigator.of(
-        context,
-      ).push<Order>(MaterialPageRoute(builder: (_) => const OrderSearchPage()));
-      if (picked != null) select(picked);
+      final picked = await Navigator.of(context).push<Object>(
+        MaterialPageRoute(builder: (_) => const OrderSearchPage()),
+      );
+      switch (picked) {
+        case Order o:
+          select(o);
+        case Place p:
+          goToPlace(p);
+      }
     }
 
     void report() => Navigator.of(
@@ -260,16 +292,27 @@ class DeliveryMapPage extends HookConsumerWidget {
     final next = d.nextStop;
 
     // Mất đơn đang chọn (vd vừa bấm ✕) → quay về thẻ mặc định.
-    final shownMode = orderId == null ? NavMode.idle : mode;
+    final shownMode = orderId == null && place == null ? NavMode.idle : mode;
     final bottom = switch (shownMode) {
       NavMode.idle => NextStopCard(
         onGo: select,
         onShowList: () => showStopList(context, onPick: select),
         onShowSummary: report,
       ),
-      NavMode.preview => PlaceCard(orderId: orderId!, onDeliver: deliver),
+      NavMode.preview when orderId != null => PlaceCard(
+        orderId: orderId,
+        onDeliver: deliver,
+      ),
+      NavMode.preview => DestinationCard(
+        place: place!,
+        onSave: (p) => showSavePlaceSheet(context, p),
+      ),
       NavMode.navigating => const NavBottomBar(),
-      NavMode.arrived => ArrivedCard(orderId: orderId!, onDeliver: deliver),
+      NavMode.arrived when orderId != null => ArrivedCard(
+        orderId: orderId,
+        onDeliver: deliver,
+      ),
+      NavMode.arrived => DestinationArrivedCard(place: place!),
     };
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -294,6 +337,9 @@ class DeliveryMapPage extends HookConsumerWidget {
                 onMapReady: () {
                   mapReady.value = true;
                   fitAll();
+                },
+                onLongPress: (_, at) {
+                  if (!navigating) pickPoint(at);
                 },
                 onTap: (_, _) {
                   if (mode == NavMode.preview) {
@@ -344,6 +390,37 @@ class DeliveryMapPage extends HookConsumerWidget {
                             ),
                           ),
                         ),
+                  ],
+                ),
+                // Địa điểm đã lưu (biểu tượng người dùng chọn) + ghim đỏ điểm vừa chọn.
+                MarkerLayer(
+                  rotate: true,
+                  markers: [
+                    for (final sp in savedPlaces)
+                      if (!navigating || sp.location == place?.location)
+                        Marker(
+                          point: sp.location,
+                          width: 34,
+                          height: 34,
+                          child: GestureDetector(
+                            onTap: () => goToPlace(sp),
+                            child: SavedPlacePin(
+                              icon: sp.icon?.icon ?? Icons.star_rounded,
+                              color: sp.icon?.color ?? Colors.amber,
+                              selected: sp.location == place?.location,
+                            ),
+                          ),
+                        ),
+                    if (place != null &&
+                        mode != NavMode.idle &&
+                        !savedPlaces.any((e) => e.location == place.location))
+                      Marker(
+                        point: place.location,
+                        width: pinSize.width,
+                        height: pinSize.height,
+                        alignment: Alignment.topCenter,
+                        child: const DroppedPin(),
+                      ),
                   ],
                 ),
                 DriverLayer(
@@ -477,7 +554,7 @@ class DeliveryMapPage extends HookConsumerWidget {
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
                     child: KeyedSubtree(
-                      key: ValueKey('$mode$orderId'),
+                      key: ValueKey('$mode$orderId${place?.location}'),
                       child: bottom,
                     ),
                   ),

@@ -8,6 +8,7 @@ import '../../../core/format.dart';
 import '../../../core/geo.dart' show formatDuration, formatKm;
 import '../../../design/app_theme.dart';
 import '../models/order.dart';
+import '../models/place.dart';
 import '../providers/delivery_notifier.dart';
 import '../providers/navigation_notifier.dart';
 
@@ -872,4 +873,201 @@ class _Skeleton extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
     ),
   ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1200.ms);
+}
+
+/// Biểu tượng đầu thẻ của địa điểm: theo biểu tượng đã lưu, chưa lưu thì ghim đỏ.
+class PlaceBadge extends StatelessWidget {
+  const PlaceBadge(this.place, {super.key});
+  final Place place;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = place.icon;
+    final color = icon?.color ?? const Color(0xFFEA4335);
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Icon(icon?.icon ?? Icons.place_rounded, color: color, size: 22),
+    );
+  }
+}
+
+/// Đã chọn một địa điểm (không phải đơn): thời gian + quãng đường, "Đi tới đây", lưu.
+class DestinationCard extends ConsumerWidget {
+  const DestinationCard({required this.place, required this.onSave, super.key});
+
+  /// Giữ địa điểm lúc tạo thẻ (như [PlaceCard]) để thẻ mờ dần không đọc nhầm đích mới.
+  final Place place;
+  final void Function(Place place) onSave;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nav = ref.watch(navigationProvider);
+    // Lấy bản mới nhất (tên vừa tra xong, vừa lưu…) nếu vẫn là chỗ này.
+    final same = nav.place?.location == place.location;
+    final p = same ? nav.place! : place;
+    final route = same ? nav.route : null;
+    final notifier = ref.read(navigationProvider.notifier);
+    final text = Theme.of(context).textTheme;
+
+    return BottomCard(
+      peek: _PeekRow(
+        badge: PlaceBadge(p),
+        title: p.name,
+        subtitle: route == null
+            ? Text(p.address ?? '')
+            : Text(
+                '${formatDuration(route.durationS)} · ${formatKm(route.distanceM)}',
+              ),
+        action: FilledButton.icon(
+          onPressed: route == null ? null : () => notifier.start(),
+          style: _peekButton,
+          icon: const Icon(Icons.navigation_rounded, size: 18),
+          label: const Text('Đi'),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PlaceBadge(p),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.name, style: text.titleMedium),
+                    if ((p.address ?? '').isNotEmpty)
+                      Text(
+                        p.address!,
+                        style: text.bodySmall?.copyWith(color: AppColors.muted),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: notifier.close,
+                style: IconButton.styleFrom(backgroundColor: AppColors.bg),
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (nav.loading && same)
+            const _Skeleton()
+          else if (route != null)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  formatDuration(route.durationS),
+                  style: text.titleLarge?.copyWith(
+                    color: AppColors.success,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '(${formatKm(route.distanceM)})',
+                  style: text.titleMedium?.copyWith(color: AppColors.muted),
+                ),
+              ],
+            )
+          else
+            Text(
+              'Không tìm được đường tới đây',
+              style: text.bodyMedium?.copyWith(color: AppColors.danger),
+            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: route == null ? null : () => notifier.start(),
+                  icon: const Icon(Icons.navigation_rounded),
+                  label: const Text('Đi tới đây'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _SquareButton(
+                icon: p.isSaved
+                    ? p.icon?.icon ?? Icons.bookmark_rounded
+                    : Icons.bookmark_add_outlined,
+                tooltip: p.isSaved ? 'Sửa địa điểm đã lưu' : 'Lưu địa điểm',
+                onTap: () => onSave(p),
+              ),
+            ],
+          ),
+          if (route != null)
+            Center(
+              child: TextButton.icon(
+                onPressed: () => notifier.start(simulate: true),
+                icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+                label: const Text('Chạy thử (mô phỏng xe chạy)'),
+                style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tới địa điểm (không phải đơn): không có giao hàng, chỉ báo đã tới + "Xong".
+class DestinationArrivedCard extends ConsumerWidget {
+  const DestinationArrivedCard({required this.place, super.key});
+  final Place place;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    return BottomCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: const BoxDecoration(
+                  color: AppColors.successSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.flag_rounded, color: AppColors.success),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Bạn đã tới nơi', style: text.titleMedium),
+                    Text(
+                      place.name,
+                      style: text.bodySmall?.copyWith(color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: ref.read(navigationProvider.notifier).close,
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Xong'),
+          ),
+        ],
+      ),
+    );
+  }
 }
