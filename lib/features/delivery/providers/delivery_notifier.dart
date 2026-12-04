@@ -26,6 +26,7 @@ class DeliveryState {
     this.optimizing = false,
     this.startedAt,
     this.finishedAt,
+    this.planFrom,
   });
 
   final Depot depot;
@@ -37,6 +38,9 @@ class DeliveryState {
   final bool optimizing;
   final DateTime? startedAt;
   final DateTime? finishedAt;
+
+  /// Lúc tuyến hiện tại được (tối ưu lại) tính — giờ dự kiến tính từ mốc này.
+  final DateTime? planFrom;
 
   /// Đơn theo thứ tự ghé (đã tối ưu thì theo tuyến, chưa thì theo thứ tự gốc).
   List<Order> get stops {
@@ -71,9 +75,15 @@ class DeliveryState {
   List<DateTime> get etas {
     final p = plan;
     if (p == null) return const [];
-    var t = startedAt ?? DateTime.now();
+    var t = planFrom ?? startedAt ?? DateTime.now();
+    final s = stops;
     final result = <DateTime>[];
-    for (var i = 0; i < p.orderIds.length; i++) {
+    for (var i = 0; i < p.orderIds.length && i < s.length; i++) {
+      // Đơn đã xong: giờ thật lúc xác nhận; chặng của nó không tính nữa.
+      if (!s[i].isPending) {
+        result.add(s[i].proof?.at ?? t);
+        continue;
+      }
       t = t.add(Duration(seconds: p.legs[i].durationS.round()));
       result.add(t);
       t = t.add(serviceTimePerStop);
@@ -88,6 +98,7 @@ class DeliveryState {
     bool? optimizing,
     DateTime? startedAt,
     DateTime? finishedAt,
+    DateTime? planFrom,
   }) => DeliveryState(
     depot: depot,
     orders: orders ?? this.orders,
@@ -96,12 +107,17 @@ class DeliveryState {
     optimizing: optimizing ?? this.optimizing,
     startedAt: startedAt ?? this.startedAt,
     finishedAt: finishedAt ?? this.finishedAt,
+    planFrom: planFrom ?? this.planFrom,
   );
 }
 
 @Riverpod(keepAlive: true)
 class DeliveryNotifier extends _$DeliveryNotifier {
   bool _relocated = false;
+
+  /// Vị trí thật lần gần nhất dùng để sắp "gần nhất trước". Tuyến tối ưu từ máy chủ
+  /// về muộn (mở app) thì vẫn sắp lại theo vị trí này, không để kết quả cũ đè lên.
+  LatLng? _anchor;
 
   @override
   DeliveryState build() {
@@ -188,10 +204,69 @@ class DeliveryNotifier extends _$DeliveryNotifier {
         [for (final o in state.orders) (id: o.id, location: o.location)],
       );
       state = state.copyWith(plan: plan, optimizing: false);
+      final anchor = _anchor;
+      if (anchor != null) reorderFrom(anchor);
     } catch (_) {
       state = state.copyWith(optimizing: false);
     }
   }
+
+  /// Sắp lại các đơn CÒN LẠI theo kiểu "gần nhất trước", tính từ vị trí GPS THẬT
+  /// [here] của tài xế: đơn kế tiếp (ghim cam) = đơn gần mình nhất, sau đó từ đơn đó
+  /// lại chọn đơn gần nhất… Gọi lúc có vị trí lần đầu và mỗi lần giao xong một đơn.
+  ///
+  /// Dễ hiểu cho tài xế: ghim cam luôn là đơn gần chỗ mình đang đứng nhất. Đơn đã
+  /// xong giữ ở đầu danh sách theo thứ tự đã làm.
+  void reorderFrom(LatLng? here) {
+    if (here == null) return;
+    _anchor = here;
+    final pending = [
+      for (final o in state.stops)
+        if (o.isPending) o,
+    ];
+    if (pending.isEmpty) return;
+    final done = [
+      for (final o in state.stops)
+        if (!o.isPending) o,
+    ]..sort((a, b) => a.proof!.at.compareTo(b.proof!.at));
+
+    final ordered = <Order>[];
+    final legs = <RouteLeg>[];
+    var cur = here;
+    final left = [...pending];
+    while (left.isNotEmpty) {
+      left.sort(
+        (a, b) => metersBetween(
+          cur,
+          a.location,
+        ).compareTo(metersBetween(cur, b.location)),
+      );
+      final next = left.removeAt(0);
+      // Đường chim bay × 1,3 ≈ đường thật — đủ để ước giờ tới trong danh sách.
+      final d = metersBetween(cur, next.location) * 1.3;
+      legs.add(RouteLeg(distanceM: d, durationS: d / _cityMps));
+      ordered.add(next);
+      cur = next.location;
+    }
+
+    state = state.copyWith(
+      planFrom: DateTime.now(),
+      plan: RoutePlan(
+        orderIds: [for (final o in done) o.id, for (final o in ordered) o.id],
+        geometry: const [],
+        legs: [
+          for (final _ in done) const RouteLeg(distanceM: 0, durationS: 0),
+          ...legs,
+        ],
+        stopGeometryIndex: const [],
+        fromRoadNetwork: false,
+        unoptimizedDistanceM: state.plan?.unoptimizedDistanceM,
+      ),
+    );
+  }
+
+  /// Tốc độ trung bình trong phố (~25 km/h) để ước giờ tới.
+  static const _cityMps = 25 / 3.6;
 
   /// Lần đầu bấm "Bắt đầu" trong ngày.
   void markStarted() {

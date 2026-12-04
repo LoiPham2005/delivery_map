@@ -33,4 +33,29 @@ void main() {
     expect(plan.distanceM, lessThan(plan.unoptimizedDistanceM!));
     expect(plan.savingPercent, greaterThan(20));
   });
+
+  test(
+    're-optimize mid-trip: starts where the driver is, ends at depot',
+    () async {
+      // Tài xế đang đứng ở Xuân Thủy (đơn 5), còn 4 đơn chưa giao.
+      final orders = mockOrders();
+      final here = orders.firstWhere((o) => o.id == '5').location;
+      final pending = [
+        for (final o in orders)
+          if (o.id != '5' && o.id != '3') (id: o.id, location: o.location),
+      ];
+      final plan = await service.optimize(
+        here,
+        pending,
+        endAt: mockDepot.location,
+        compare: false,
+      );
+
+      expect(plan.orderIds.toSet(), pending.map((p) => p.id).toSet());
+      expect(plan.orderIds.length, pending.length);
+      expect(plan.legs.length, pending.length + 1);
+      expect(plan.geometry.first, here);
+      expect(plan.geometry.last, mockDepot.location);
+    },
+  );
 }

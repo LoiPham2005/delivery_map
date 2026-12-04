@@ -7,7 +7,8 @@ enum PlaceIcon {
   home('Nhà', Icons.home_rounded, Color(0xFF1A73E8)),
   warehouse('Kho', Icons.warehouse_rounded, Color(0xFF3949AB)),
   fuel('Đổ xăng', Icons.local_gas_station_rounded, Color(0xFFE53935)),
-  food('Ăn uống', Icons.restaurant_rounded, Color(0xFFFB8C00)),
+  // Không dùng cam: cam dành riêng cho ghim "đơn kế tiếp".
+  food('Ăn uống', Icons.restaurant_rounded, Color(0xFFD81B60)),
   parking('Đỗ xe', Icons.local_parking_rounded, Color(0xFF546E7A)),
   post('Gửi hàng', Icons.local_post_office_rounded, Color(0xFF43A047)),
   flag('Khác', Icons.flag_rounded, Color(0xFF8E24AA));

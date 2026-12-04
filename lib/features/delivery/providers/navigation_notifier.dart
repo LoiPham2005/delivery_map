@@ -215,7 +215,29 @@ class NavigationNotifier extends _$NavigationNotifier {
 
   /// Bấm "Bắt đầu". [simulate] = cho xe tự chạy (demo trên máy ảo).
   Future<void> start({bool simulate = false}) async {
-    if (state.route == null || _destination == null) return;
+    final dest = _destination;
+    if (state.route == null || dest == null) return;
+    // Bấm "Bắt đầu" đi thật mà đường đang vẽ từ chỗ xe ảo → bỏ xe ảo, tính lại đường
+    // từ GPS thật rồi mới dẫn đường (không bao giờ dẫn đường thật theo vị trí ảo).
+    if (!simulate && state.simulating) {
+      _stopSim();
+      state = state.copyWith(
+        simulating: false,
+        simPosition: () => null,
+        loading: true,
+      );
+      final route = await _routeTo(dest.location);
+      if (route == null) {
+        state = state.copyWith(loading: false);
+        return;
+      }
+      state = state.copyWith(
+        route: () => route,
+        loading: false,
+        remainingM: route.distanceM,
+        remainingS: route.durationS,
+      );
+    }
     if (state.orderId != null) {
       ref.read(deliveryProvider.notifier).markStarted();
     }

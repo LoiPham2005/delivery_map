@@ -102,7 +102,17 @@ class RoutingService {
     }
   }
 
-  Future<RoutePlan> optimize(LatLng depot, List<Stop> stops) async {
+  /// Sắp thứ tự ghé [stops] cho tổng quãng đường ngắn nhất, xuất phát từ [depot].
+  ///
+  /// Không có [endAt]: tuyến khép vòng về [depot]. Có [endAt]: kết thúc ở đó (vd đang
+  /// ở giữa chuyến → đi nốt các đơn còn lại rồi về kho). [compare] = tính thêm quãng
+  /// đường nếu đi theo thứ tự gốc (để khoe % tiết kiệm).
+  Future<RoutePlan> optimize(
+    LatLng depot,
+    List<Stop> stops, {
+    LatLng? endAt,
+    bool compare = true,
+  }) async {
     if (stops.isEmpty) {
       return const RoutePlan(
         orderIds: [],
@@ -113,25 +123,35 @@ class RoutingService {
       );
     }
     try {
+      if (!compare) return await _osrmTrip(depot, stops, endAt: endAt);
       final results = await Future.wait([
-        _osrmTrip(depot, stops),
-        _osrmRouteDistance([depot, ...stops.map((s) => s.location), depot]),
+        _osrmTrip(depot, stops, endAt: endAt),
+        _osrmRouteDistance([
+          depot,
+          ...stops.map((s) => s.location),
+          endAt ?? depot,
+        ]),
       ]);
       final plan = results[0] as RoutePlan;
       return plan.withUnoptimized(results[1] as double);
     } on DioException {
-      return _offline(depot, stops);
+      return _offline(depot, stops, endAt: endAt);
     }
   }
 
-  /// OSRM trip: kho cố định là điểm đầu, khép vòng về kho.
-  Future<RoutePlan> _osrmTrip(LatLng depot, List<Stop> stops) async {
-    final points = [depot, ...stops.map((s) => s.location)];
+  /// OSRM trip: điểm đầu cố định; khép vòng về đó, hoặc kết thúc cố định ở [endAt].
+  Future<RoutePlan> _osrmTrip(
+    LatLng depot,
+    List<Stop> stops, {
+    LatLng? endAt,
+  }) async {
+    final points = [depot, ...stops.map((s) => s.location), ?endAt];
     final res = await _dio.get<Map<String, dynamic>>(
       '/trip/v1/driving/${_coords(points)}',
       queryParameters: {
         'source': 'first',
-        'roundtrip': 'true',
+        if (endAt == null) 'roundtrip': 'true',
+        if (endAt != null) ...{'roundtrip': 'false', 'destination': 'last'},
         'geometries': 'geojson',
         'overview': 'full',
       },
@@ -151,7 +171,12 @@ class RoutingService {
     for (var i = 0; i < waypoints.length; i++) {
       visit[waypoints[i]['waypoint_index'] as int] = i;
     }
-    final orderedStopInputs = visit.skip(1).map((i) => i - 1).toList();
+    // Bỏ điểm đầu, và điểm cuối nếu có [endAt] (không phải đơn).
+    final orderedStopInputs = visit
+        .skip(1)
+        .take(stops.length)
+        .map((i) => i - 1)
+        .toList();
 
     final geometry = ((trip['geometry'] as Map)['coordinates'] as List)
         .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
@@ -192,8 +217,9 @@ class RoutingService {
 
   // ---------------- Offline ----------------
 
-  RoutePlan _offline(LatLng depot, List<Stop> stops) {
-    final pts = [depot, ...stops.map((s) => s.location)];
+  RoutePlan _offline(LatLng depot, List<Stop> stops, {LatLng? endAt}) {
+    final pts = [depot, ...stops.map((s) => s.location), ?endAt];
+    final end = endAt == null ? 0 : pts.length - 1;
     double d(int a, int b) => metersBetween(pts[a], pts[b]);
     double tourLen(List<int> t) {
       var s = 0.0;
@@ -204,7 +230,7 @@ class RoutingService {
     }
 
     // 1. Láng giềng gần nhất.
-    final left = {for (var i = 1; i < pts.length; i++) i};
+    final left = {for (var i = 1; i <= stops.length; i++) i};
     final tour = [0];
     while (left.isNotEmpty) {
       final last = tour.last;
@@ -212,7 +238,7 @@ class RoutingService {
       tour.add(next);
       left.remove(next);
     }
-    tour.add(0);
+    tour.add(end);
 
     // 2. 2-opt: đảo đoạn nếu làm tuyến ngắn lại, lặp tới khi hết cải thiện.
     var improved = true;
@@ -242,7 +268,7 @@ class RoutingService {
           durationS: d(tour[i - 1], tour[i]) / _offlineSpeedMps,
         ),
     ];
-    final original = [for (var i = 0; i < pts.length; i++) i, 0];
+    final original = [for (var i = 0; i <= stops.length; i++) i, end];
     return RoutePlan(
       orderIds: tour
           .sublist(1, tour.length - 1)

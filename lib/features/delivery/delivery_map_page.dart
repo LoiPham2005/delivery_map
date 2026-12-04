@@ -168,6 +168,8 @@ class DeliveryMapPage extends HookConsumerWidget {
       hadPosition.value = true;
       interp.setTarget(pos, 0, snap: true);
       await ref.read(deliveryProvider.notifier).placeAround(pos);
+      // Ghim cam đầu tiên = đơn gần chỗ mình đang đứng nhất.
+      ref.read(deliveryProvider.notifier).reorderFrom(pos);
       fitAll();
     });
 
@@ -243,11 +245,18 @@ class DeliveryMapPage extends HookConsumerWidget {
           builder: (_) => ConfirmDeliveryPage(orderId: o.id),
         ),
       );
-      // Giao xong → tự chọn sẵn đơn kế để chỉ cần bấm "Bắt đầu".
-      final s = ref.read(deliveryProvider);
-      final updated = s.orders.firstWhere((x) => x.id == o.id);
+      // Giao xong → chọn đơn còn lại gần chỗ mình đang đứng nhất, chọn sẵn để chỉ cần
+      // bấm "Bắt đầu".
+      final updated = ref
+          .read(deliveryProvider)
+          .orders
+          .firstWhere((x) => x.id == o.id);
       if (!updated.isPending) {
-        final next = s.nextStop;
+        // Lấy vị trí GPS THẬT (không phải xe chạy thử) → đơn kế = đơn gần mình nhất.
+        ref
+            .read(deliveryProvider.notifier)
+            .reorderFrom(ref.read(myLocationProvider).position);
+        final next = ref.read(deliveryProvider).nextStop;
         if (next != null) {
           select(next);
         } else {

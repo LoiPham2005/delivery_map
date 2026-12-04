@@ -9,22 +9,22 @@ enum MapStyle {
   standard(
     'Mặc định',
     'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    '© OpenStreetMap',
+    '© OpenStreetMap contributors',
   ),
   satellite(
     'Vệ tinh',
     'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    '© Esri',
+    '© Esri, Maxar, Earthstar Geographics',
   ),
   terrain(
     'Địa hình',
     'https://tile.opentopomap.org/{z}/{x}/{y}.png',
-    '© OpenTopoMap',
+    '© OpenStreetMap contributors, © OpenTopoMap (CC-BY-SA)',
   ),
   night(
     'Ban đêm',
     'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    '© OpenStreetMap',
+    '© OpenStreetMap contributors',
   );
 
   const MapStyle(this.label, this.url, this.attribution);
