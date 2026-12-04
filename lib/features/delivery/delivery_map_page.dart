@@ -67,7 +67,7 @@ class DeliveryMapPage extends HookConsumerWidget {
 
     // Khung nhìn chừa chỗ cho thanh trên + thẻ dưới.
     EdgeInsets fitPadding() =>
-        EdgeInsets.fromLTRB(56, padding.top + 90, 56, screen.height * 0.42);
+        EdgeInsets.fromLTRB(48, padding.top + 90, 88, screen.height * 0.42);
 
     void fit(List<LatLng> pts) {
       if (!mapReady.value || pts.isEmpty) return;

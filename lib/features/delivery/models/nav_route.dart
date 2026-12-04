@@ -30,8 +30,15 @@ class NavStep {
     switch (type) {
       case 'depart':
         return road.isEmpty ? 'Bắt đầu đi' : 'Đi theo $road';
+      // Bước cuối: KHÔNG nói "đã đến nơi" — câu này được đọc TRƯỚC khi tới (lúc báo
+      // trước khoảng cách), nghe như đã tới rồi. Chỉ báo điểm giao nằm bên nào;
+      // "Bạn đã đến nơi" chỉ đọc khi thật sự tới (navigation_notifier).
       case 'arrive':
-        return 'Đã đến nơi';
+        return switch (modifier) {
+          'left' || 'slight left' || 'sharp left' => 'Điểm giao ở bên trái',
+          'right' || 'slight right' || 'sharp right' => 'Điểm giao ở bên phải',
+          _ => 'Điểm giao ở phía trước',
+        };
       case 'roundabout':
       case 'rotary':
         return exit == null

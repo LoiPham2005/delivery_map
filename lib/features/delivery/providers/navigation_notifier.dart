@@ -229,7 +229,12 @@ class NavigationNotifier extends _$NavigationNotifier {
     // đường chim bay → đường vòng qua sát nhà rồi mới quay lại là báo "đã đến" sớm.
     // Cách nhà ≤ 50 m chỉ được tính khi tuyến cũng còn rất ít (nhà lùi trong ngõ).
     final toOrder = metersBetween(pos, order.location);
-    if (remaining <= 15 || (toOrder <= arrivalRadiusM && remaining <= 25)) {
+    // Chạy thử: xe giả chạy đúng trên đường, không sai số GPS → đi hết tuyến rồi mới
+    // báo tới (dừng sớm 20–30 m trông như lệch khỏi điểm giao).
+    final arrived = state.simulating
+        ? remaining <= 3
+        : remaining <= 15 || (toOrder <= arrivalRadiusM && remaining <= 25);
+    if (arrived) {
       _stopSim();
       state = state.copyWith(
         mode: NavMode.arrived,
@@ -264,7 +269,10 @@ class NavigationNotifier extends _$NavigationNotifier {
       _speakStep();
     } else if (!_spokenSoon && toStep < 150 && toStep > 30) {
       _spokenSoon = true;
-      _speak('Còn ${toStep.round()} mét, ${route.steps[step].instruction}');
+      _speak(
+        'Còn ${toStep.round()} mét, ${route.steps[step].instruction}'
+        '${_thenArrive(step)}',
+      );
     }
   }
 
@@ -316,6 +324,21 @@ class NavigationNotifier extends _$NavigationNotifier {
 
   // ---------------- Giọng nói ----------------
 
+  /// Chỗ rẽ cuối mà điểm giao ở ngay sau (< 80 m) → nói luôn cho tài xế chuẩn bị,
+  /// như Google Maps: "Rẽ trái, rồi điểm giao ở bên phải".
+  String _thenArrive(int stepIndex) {
+    final steps = state.route?.steps;
+    if (steps == null || stepIndex + 1 >= steps.length) return '';
+    final step = steps[stepIndex];
+    final next = steps[stepIndex + 1];
+    if (step.type == 'arrive' ||
+        next.type != 'arrive' ||
+        step.distanceM >= 80) {
+      return '';
+    }
+    return ', rồi ${next.instruction.toLowerCase()}';
+  }
+
   void _speakStep() {
     final step = state.nextStep;
     if (step == null) return;
@@ -324,7 +347,7 @@ class NavigationNotifier extends _$NavigationNotifier {
     _speak(
       dist > 40
           ? 'Đi tiếp ${formatKm(dist)}, sau đó ${step.instruction.toLowerCase()}'
-          : step.instruction,
+          : step.instruction + _thenArrive(state.stepIndex),
     );
   }
 

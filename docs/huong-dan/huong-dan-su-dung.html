@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>GoRoute – Hướng dẫn sử dụng</title>
+<style>
+@page { size: A4; margin: 14mm 14mm 16mm; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color:#1f2430; font-size:10.5pt; line-height:1.5; margin:0; }
+.cover { background:linear-gradient(135deg,#2F54EB,#1d2f99); color:#fff; border-radius:14px; padding:22px 26px; display:flex; gap:18px; align-items:center; }
+.cover img { width:64px; height:64px; border-radius:16px; background:#fff; }
+.cover h1 { margin:0; font-size:22pt; }
+.cover p { margin:4px 0 0; opacity:.9; }
+.boxes { display:flex; gap:14px; margin:16px 0 4px; }
+.box { flex:1; border:1px solid #e3e6ef; border-radius:12px; padding:12px 16px; background:#f7f8fc; }
+.box h3 { margin:0 0 6px; font-size:11.5pt; }
+.box ol, .box ul { margin:0; padding-left:18px; }
+section { margin-top:18px; }
+h2 { font-size:15pt; margin:0 0 10px; display:flex; align-items:center; gap:10px; break-after:avoid; }
+h2 span { background:#2F54EB; color:#fff; width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-size:12pt; }
+h3 { font-size:11.5pt; margin:0 0 6px; }
+.fig { display:flex; gap:18px; align-items:flex-start; break-inside:avoid; margin-bottom:10px; }
+.fig img { width:54mm; border-radius:12px; border:1px solid #d9dce5; flex:none; }
+.legend { flex:1; padding-top:4px; }
+.legend ol { list-style:none; counter-reset:n; margin:0; padding:0; }
+.legend li { counter-increment:n; position:relative; padding-left:32px; margin-bottom:7px; }
+.legend li::before { content:counter(n); position:absolute; left:0; top:1px; width:22px; height:22px; border-radius:50%; background:#E52026; color:#fff; font-weight:700; font-size:9.5pt; display:flex; align-items:center; justify-content:center; }
+.note { background:#fff6e5; border-left:4px solid #ff8a3d; padding:8px 12px; border-radius:6px; margin-top:10px; font-size:10pt; }
+.row3 { display:flex; gap:12px; break-inside:avoid; }
+.row3 img { width:44mm; border-radius:12px; border:1px solid #d9dce5; }
+table { border-collapse:collapse; width:100%; font-size:10pt; }
+td { border-bottom:1px solid #e3e6ef; padding:6px 8px; vertical-align:top; }
+td:first-child { font-weight:600; width:38%; }
+.foot { break-inside:avoid; }
+</style></head><body>
+<div class="cover"><img src="img/icon.png"><div><h1>GoRoute</h1><p>Ứng dụng dẫn đường cho tài xế giao hàng · Hướng dẫn dùng thử bản demo</p><p>Flutter · Android &amp; iOS</p></div></div>
+<div class="boxes">
+<div class="box"><h3>Cài đặt</h3><ul>
+<li>Android: cài file <b>GoRoute-v1.0.0.apk</b>; máy hỏi cài app từ nguồn ngoài thì bấm đồng ý.</li>
+<li>Lần đầu mở, cho phép app dùng vị trí (chọn "Khi dùng ứng dụng").</li>
+<li>Dữ liệu demo là 6 đơn quanh Cầu Giấy – Ba Đình – Đống Đa (Hà Nội). Nếu bạn ở cách Hà Nội hơn 30 km, app tự dời các đơn tới quanh vị trí của bạn.</li>
+</ul></div>
+<div class="box"><h3>Thử nhanh trong 2 phút</h3><ol>
+<li>Mở app, bấm <b>Chỉ đường</b>.</li>
+<li>Bấm <b>Chạy thử (mô phỏng xe chạy)</b>: xe tự chạy, có giọng đọc chỉ đường.</li>
+<li>Tới nơi, bấm <b>Giao hàng</b>.</li>
+<li>Chụp hoặc chọn ảnh (hoặc cho khách ký), bấm <b>Xác nhận đã giao</b>.</li>
+<li>App tự chuyển sang đơn kế tiếp; chạm vòng tiến độ để xem báo cáo.</li>
+</ol></div>
+</div>
+<section><h2><span>1</span>Màn chào và giới thiệu</h2><p>Lần đầu mở app có 3 trang giới thiệu ngắn. Bấm mũi tên để xem tiếp, hoặc <b>Bỏ qua</b> để vào thẳng bản đồ. Những lần sau app mở thẳng vào bản đồ.</p>
+<div class="row3"><img src="img/02_onboarding1.jpg"><img src="img/03_onboarding2.jpg"><img src="img/04_onboarding3.jpg"></div></section><section><h2><span>2</span>Màn bản đồ chính</h2><div class="fig"><img src="img/05_home.jpg"><div class="legend"><ol><li><b>Ô tìm kiếm</b> — tìm đơn theo tên khách, địa chỉ hoặc mã đơn; gõ không dấu cũng tìm được.</li><li><b>Vòng tiến độ</b> — số đơn đã giao trên tổng số đơn. Chạm vào để mở Báo cáo hôm nay.</li><li><b>Loại bản đồ</b> — đổi giữa Mặc định, Vệ tinh, Địa hình và Ban đêm.</li><li><b>Vị trí của tôi</b> — đưa bản đồ về chỗ bạn đang đứng.</li><li><b>Ghim màu cam</b> — đơn cần giao tiếp theo. Ghim xanh là các đơn còn lại; số trên ghim là thứ tự giao đã được app sắp xếp. Chạm vào ghim bất kỳ để xem đường tới đơn đó.</li><li><b>Chấm xanh</b> — vị trí hiện tại của bạn, lấy từ GPS.</li><li><b>Kho hàng</b> — điểm xuất phát của chuyến giao.</li><li><b>Thẻ &quot;Đơn tiếp theo&quot;</b> — tên khách, địa chỉ, tiền cần thu, hạn giao và thanh tiến độ trong ngày.</li><li><b>Chỉ đường</b> — xem đường đi tới đơn tiếp theo.</li><li><b>Danh sách</b> — xem toàn bộ lộ trình hôm nay.</li></ol><p class="note">App tự sắp thứ tự giao để tổng quãng đường ngắn nhất (dùng dịch vụ chỉ đường OSRM; nếu mất mạng thì app tự tính trong máy).</p></div></div></section><section><h2><span>3</span>Lộ trình hôm nay và loại bản đồ</h2><div class="fig"><img src="img/06_list.jpg"><div class="legend"><h3>Danh sách lộ trình</h3><ol><li><b>Đơn tiếp theo</b> — được tô cam, kèm số tiền cần thu.</li><li><b>Giờ tới dự kiến</b> — và quãng đường của từng chặng. Chạm vào một dòng để xem đường đi tới đơn đó.</li></ol></div></div><div class="fig"><img src="img/07_styles.jpg"><div class="legend"><h3>Chọn loại bản đồ</h3><ol><li><b>Bốn kiểu bản đồ</b> — Mặc định, Vệ tinh, Địa hình, Ban đêm. App nhớ lựa chọn cho lần mở sau.</li></ol></div></div></section><section><h2><span>4</span>Xem đường trước khi đi</h2><div class="fig"><img src="img/08_preview.jpg"><div class="legend"><ol><li><b>Đường đi</b> — màu xanh, từ chỗ bạn tới điểm giao.</li><li><b>Đóng</b> — quay lại màn bản đồ chính.</li><li><b>Thời gian và quãng đường</b> — dự kiến.</li><li><b>Thông tin đơn</b> — tiền cần thu (COD), hạn giao, ghi chú của khách.</li><li><b>Bắt đầu</b> — dẫn đường bằng GPS thật khi đi ngoài đường.</li><li><b>Gọi khách</b></li><li><b>Giao hàng</b> — mở thẳng màn xác nhận, không cần dẫn đường.</li><li><b>Chạy thử</b> — xe ảo tự chạy theo đường, dùng để xem demo khi ngồi một chỗ.</li><li><b>Thanh kéo</b> — vuốt xuống để thu gọn thẻ, vuốt lên để mở lại.</li></ol></div></div><div class="fig"><img src="img/09_collapsed.jpg"><div class="legend"><h3>Khi thu gọn thẻ</h3><ol><li><b>Thẻ thu gọn</b> — chỉ còn tên khách, thời gian và nút Bắt đầu, nhường chỗ cho bản đồ.</li></ol></div></div></section><section><h2><span>5</span>Đang dẫn đường</h2><div class="fig"><img src="img/10_nav.jpg"><div class="legend"><ol><li><b>Chỉ dẫn rẽ</b> — còn bao xa tới chỗ rẽ và rẽ vào đường nào. Giọng đọc tiếng Việt báo trước mỗi chỗ rẽ.</li><li><b>La bàn</b> — chạm để đổi giữa &quot;Bắc luôn ở trên&quot; và &quot;bản đồ xoay theo hướng xe&quot;.</li><li><b>Xe của bạn</b> — đoạn đường đã đi tự được xoá khỏi bản đồ.</li><li><b>Dừng dẫn đường</b></li><li><b>Thời gian còn lại</b> — quãng đường còn lại và giờ tới dự kiến.</li><li><b>Tạm dừng / chạy tiếp</b> — xe ảo (chỉ có khi đang chạy thử).</li></ol></div></div><div class="fig"><img src="img/11_recenter.jpg"><div class="legend"><h3>Khi kéo bản đồ ra chỗ khác</h3><ol><li><b>Về giữa</b> — hiện khi bạn kéo bản đồ đi chỗ khác; chạm để camera bám lại theo xe.</li><li><b>La bàn khi bản đồ bị xoay</b> — bản đồ xoay được bằng 2 ngón tay; kim đỏ luôn chỉ hướng Bắc.</li></ol><p class="note">Đi sai đường quá 60 m, app tự tính lại đường. Mất mạng thì đầu màn hình hiện thanh đỏ nhắc bật Wi-Fi hoặc dữ liệu di động.</p></div></div></section><section><h2><span>6</span>Tới nơi</h2><div class="fig"><img src="img/12_arrived.jpg"><div class="legend"><ol><li><b>Xe tới điểm giao</b> — app tự nhận biết, rung nhẹ và đọc &quot;Bạn đã đến nơi&quot;.</li><li><b>Thẻ &quot;Bạn đã tới nơi&quot;</b> — kèm tên khách, tiền cần thu và hạn giao.</li><li><b>Giao hàng</b> — mở màn xác nhận giao hàng.</li><li><b>Gọi khách</b></li></ol></div></div></section><section><h2><span>7</span>Xác nhận giao hàng</h2><div class="fig"><img src="img/13_confirm.jpg"><div class="legend"><ol><li><b>Gọi khách</b></li><li><b>Số tiền cần thu</b> — của khách.</li><li><b>Ảnh hàng đã giao</b> — chạm để chụp ảnh hoặc chọn ảnh có sẵn.</li><li><b>Chữ ký người nhận</b> — không bắt buộc.</li><li><b>Nút xác nhận</b> — chỉ sáng khi đã có ít nhất ảnh hoặc chữ ký.</li><li><b>Không giao được</b> — chọn lý do không giao.</li></ol></div></div><div class="fig"><img src="img/14_photo_popup.jpg"><div class="legend"><h3>Khi chạm vào ô ảnh</h3><ol><li><b>Chọn cách lấy ảnh</b> — Chụp ảnh mới hoặc Chọn từ thư viện.</li></ol></div></div><div class="fig"><img src="img/15_signed.jpg"><div class="legend"><h3>Sau khi khách ký</h3><ol><li><b>Khách ký</b> — trực tiếp trên màn hình.</li><li><b>Ký lại</b> — xoá chữ ký để ký lại.</li><li><b>Xác nhận đã giao</b> — lưu ảnh, chữ ký và vị trí lúc xác nhận để đối soát.</li></ol><p class="note">Nếu xác nhận khi đang cách địa chỉ hơn 200 m, app hiện cảnh báo và vẫn lưu vị trí lúc bấm để đối soát.</p></div></div></section><section><h2><span>8</span>Không giao được và sau khi giao</h2><div class="fig"><img src="img/16_fail.jpg"><div class="legend"><h3>Báo không giao được</h3><ol><li><b>Bốn lý do</b> — khách không nghe máy, sai hoặc không tìm thấy địa chỉ, khách hẹn giao lại, khách từ chối nhận.</li></ol></div></div><div class="fig"><img src="img/17_next.jpg"><div class="legend"><h3>Sau khi xác nhận đã giao</h3><ol><li><b>Vòng tiến độ</b> — tăng lên (ví dụ 1/6).</li><li><b>Đơn kế tiếp</b> — app tự chuyển sang đơn tiếp theo, có sẵn đường đi.</li></ol></div></div></section><section><h2><span>9</span>Báo cáo hôm nay</h2><div class="fig"><img src="img/18_summary.jpg"><div class="legend"><ol><li><b>Tỉ lệ giao thành công</b> — và số đơn còn lại.</li><li><b>Tiền thu hộ</b> — đã thu trên tổng số phải thu.</li><li><b>Quãng đường</b> — đã đi và thời gian.</li><li><b>Chi tiết từng đơn</b> — đã giao lúc mấy giờ hoặc chưa giao.</li></ol><p class="note">Mở bằng cách chạm vào vòng tiến độ ở góc phải ô tìm kiếm. Giao xong hết đơn thì app tự mở màn này.</p></div></div></section>
+<section class="foot"><h2><span>✓</span>Công nghệ sử dụng</h2>
+<table>
+<tr><td>Nền tảng</td><td>Flutter 3, chạy Android và iOS từ một mã nguồn</td></tr>
+<tr><td>Quản lý trạng thái</td><td>Riverpod 3 + flutter_hooks</td></tr>
+<tr><td>Bản đồ</td><td>flutter_map + OpenStreetMap / Esri vệ tinh / OpenTopoMap</td></tr>
+<tr><td>Tối ưu tuyến và chỉ đường</td><td>OSRM (bài toán người giao hàng, chỉ dẫn từng chỗ rẽ); mất mạng thì tự tính trong máy</td></tr>
+<tr><td>Vị trí</td><td>geolocator (GPS liên tục), hộp thoại bật định vị ngay trong app</td></tr>
+<tr><td>Giọng nói</td><td>flutter_tts, giọng tiếng Việt</td></tr>
+<tr><td>Giao hàng</td><td>image_picker (ảnh), signature (chữ ký), url_launcher (gọi điện)</td></tr>
+<tr><td>Dữ liệu</td><td>Dữ liệu giả trong máy; thay bằng API là chạy với backend thật</td></tr>
+</table></section>
+</body></html>
