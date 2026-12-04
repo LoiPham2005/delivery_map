@@ -157,6 +157,50 @@ class NavBanner extends ConsumerWidget {
   }
 }
 
+/// Cặp nút phóng to / thu nhỏ (một khối trắng bo tròn, như Google Maps).
+class ZoomButtons extends StatelessWidget {
+  const ZoomButtons({required this.onZoom, super.key});
+
+  /// +1 = phóng to, −1 = thu nhỏ.
+  final void Function(double delta) onZoom;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    elevation: 3,
+    shadowColor: Colors.black38,
+    borderRadius: BorderRadius.circular(24),
+    clipBehavior: Clip.antiAlias,
+    child: SizedBox(
+      width: 48,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () => onZoom(1),
+            child: const SizedBox(
+              height: 48,
+              child: Center(
+                child: Icon(Icons.add_rounded, color: AppColors.body),
+              ),
+            ),
+          ),
+          Container(height: 1, width: 28, color: AppColors.line),
+          InkWell(
+            onTap: () => onZoom(-1),
+            child: const SizedBox(
+              height: 48,
+              child: Center(
+                child: Icon(Icons.remove_rounded, color: AppColors.body),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Nút tròn trắng bên phải bản đồ (lớp bản đồ, vị trí của tôi…).
 class MapRoundButton extends StatelessWidget {
   const MapRoundButton({

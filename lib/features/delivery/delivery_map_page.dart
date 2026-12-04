@@ -92,6 +92,8 @@ class DeliveryMapPage extends HookConsumerWidget {
     final followRef = useRef(false);
     followRef.value = followingNow;
     final northUpRef = useRef(false);
+    // Mức zoom khi bám theo xe — nút +/− đổi được, vòng lặp bám xe trượt dần tới mức này.
+    final followZoom = useRef(_navZoom);
     northUpRef.value = northUp.value;
     final vsync = useSingleTickerProvider();
     useEffect(() {
@@ -105,9 +107,11 @@ class DeliveryMapPage extends HookConsumerWidget {
           var diff = ((north ? 0.0 : -p.heading) - cur) % 360;
           if (diff > 180) diff -= 360;
           final rot = diff.abs() < 0.05 ? cur + diff : cur + diff * 0.18;
+          final z = map.camera.zoom;
+          final dz = followZoom.value - z;
           map.moveAndRotate(
             north ? p.position : _ahead(p.position, p.heading),
-            _navZoom,
+            dz.abs() < 0.01 ? followZoom.value : z + dz * 0.18,
             rot,
           );
         }
@@ -516,6 +520,27 @@ class DeliveryMapPage extends HookConsumerWidget {
                         } else {
                           ref.read(myLocationProvider.notifier).start();
                         }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    ZoomButtons(
+                      onZoom: (delta) {
+                        HapticFeedback.selectionClick();
+                        if (followingNow) {
+                          // Đang bám xe: đổi mức zoom bám theo (vòng lặp tự trượt tới).
+                          followZoom.value = (followZoom.value + delta).clamp(
+                            14.0,
+                            19.0,
+                          );
+                          return;
+                        }
+                        final cam = map.camera;
+                        camera.flyTo(
+                          cam.center,
+                          (cam.zoom + delta).clamp(3.0, 19.0),
+                          rotation: cam.rotation,
+                          duration: const Duration(milliseconds: 250),
+                        );
                       },
                     ),
                   ],

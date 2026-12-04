@@ -10,6 +10,7 @@ import '../../../core/location.dart';
 import '../models/nav_route.dart';
 import '../models/place.dart';
 import '../services/routing_service.dart';
+import '../services/voice_guide.dart';
 import 'delivery_notifier.dart';
 
 part 'navigation_notifier.g.dart';
@@ -129,10 +130,17 @@ class NavigationNotifier extends _$NavigationNotifier {
   Timer? _simTimer;
   LatLng? _lastPos;
   DateTime _lastReroute = DateTime(0);
-  int _spokenStep = -1;
+  final _guide = VoiceGuide();
+
+  /// Hàng đợi câu đọc: câu mới CHỜ câu đang đọc xong (không cắt ngang).
+  final _voiceQueue = <({String text, int? step})>[];
+  bool _speaking = false;
+
+  /// Tốc độ thật (m/s), làm mượt từ các lần GPS báo — để tính mốc báo theo thời gian.
+  double _speedMps = 0;
+  DateTime? _lastPosAt;
   int _routeIdx = 0;
   double _offM = 0;
-  bool _spokenSoon = false;
 
   // Giả lập: đang ở đoạn [_seg] → [_seg+1], tỉ lệ [_t].
   int _seg = 0;
@@ -211,8 +219,8 @@ class NavigationNotifier extends _$NavigationNotifier {
     if (state.orderId != null) {
       ref.read(deliveryProvider.notifier).markStarted();
     }
-    _spokenStep = -1;
-    _spokenSoon = false;
+    _guide.reset();
+    _voiceQueue.clear();
     _routeIdx = 0;
     state = state.copyWith(mode: NavMode.navigating, stepIndex: 1);
     if (simulate) {
@@ -221,7 +229,6 @@ class NavigationNotifier extends _$NavigationNotifier {
       final pos = ref.read(myLocationProvider).position;
       if (pos != null) _onPosition(pos);
     }
-    _speakStep();
   }
 
   /// Đổi tốc độ tua của xe chạy thử: 1× → 2× → 4× → 1×.
@@ -244,6 +251,8 @@ class NavigationNotifier extends _$NavigationNotifier {
   /// Thoát chỉ đường / bỏ chọn đơn.
   void close() {
     _stopSim();
+    _voiceQueue.clear();
+    _guide.reset();
     _tts.stop();
     // Giữ mức tua nhanh đã chọn cho chuyến chạy thử sau.
     state = NavState(drivenM: state.drivenM, simSpeed: state.simSpeed);
@@ -259,6 +268,16 @@ class NavigationNotifier extends _$NavigationNotifier {
   void _onPosition(LatLng pos) {
     final prev = _lastPos;
     _lastPos = pos;
+    final now = DateTime.now();
+    final lastAt = _lastPosAt;
+    _lastPosAt = now;
+    if (prev != null && lastAt != null) {
+      final dt = now.difference(lastAt).inMilliseconds / 1000;
+      if (dt > 0.05) {
+        final v = metersBetween(prev, pos) / dt;
+        _speedMps = _speedMps == 0 ? v : _speedMps * 0.7 + v * 0.3;
+      }
+    }
     if (state.mode != NavMode.navigating) return;
     final route = state.route;
     if (route == null) return;
@@ -293,7 +312,7 @@ class NavigationNotifier extends _$NavigationNotifier {
         remainingM: 0,
         remainingS: 0,
       );
-      _speak('Bạn đã đến nơi. ${dest.name}');
+      _say('Bạn đã đến nơi', urgent: true);
       return;
     }
 
@@ -315,16 +334,15 @@ class NavigationNotifier extends _$NavigationNotifier {
       drivenM: state.drivenM + driven,
     );
 
-    if (step != _spokenStep) {
-      _spokenSoon = false;
-      _speakStep();
-    } else if (!_spokenSoon && toStep < 150 && toStep > 30) {
-      _spokenSoon = true;
-      _speak(
-        'Còn ${toStep.round()} mét, ${route.steps[step].instruction}'
-        '${_thenArrive(step)}',
-      );
-    }
+    // Chạy thử biết chính xác tốc độ; đi thật dùng tốc độ GPS đã làm mượt.
+    final speed = state.simulating ? _simSpeedMps * state.simSpeed : _speedMps;
+    final say = _guide.update(
+      steps: route.steps,
+      stepIndex: step,
+      toStepM: toStep,
+      speedMps: speed,
+    );
+    if (say != null) _say(say, step: step);
   }
 
   /// Chỗ rẽ [step] nằm ở điểm thứ mấy trên tuyến. Dò từ chỗ rẽ trước trở đi để không
@@ -361,7 +379,9 @@ class NavigationNotifier extends _$NavigationNotifier {
     if (dest == null) return;
     final route = await _routeTo(dest.location);
     if (route == null || _destination?.location != dest.location) return;
-    _speak('Đang tính lại đường');
+    _voiceQueue.clear(); // câu của tuyến cũ không còn đúng
+    _guide.reset();
+    _say('Đang tính lại đường');
     _routeIdx = 0;
     state = state.copyWith(route: () => route, stepIndex: 1);
   }
@@ -396,33 +416,6 @@ class NavigationNotifier extends _$NavigationNotifier {
 
   // ---------------- Giọng nói ----------------
 
-  /// Chỗ rẽ cuối mà điểm giao ở ngay sau (< 80 m) → nói luôn cho tài xế chuẩn bị,
-  /// như Google Maps: "Rẽ trái, rồi điểm giao ở bên phải".
-  String _thenArrive(int stepIndex) {
-    final steps = state.route?.steps;
-    if (steps == null || stepIndex + 1 >= steps.length) return '';
-    final step = steps[stepIndex];
-    final next = steps[stepIndex + 1];
-    if (step.type == 'arrive' ||
-        next.type != 'arrive' ||
-        step.distanceM >= 80) {
-      return '';
-    }
-    return ', rồi ${next.instruction.toLowerCase()}';
-  }
-
-  void _speakStep() {
-    final step = state.nextStep;
-    if (step == null) return;
-    _spokenStep = state.stepIndex;
-    final dist = state.toStepM;
-    _speak(
-      dist > 40
-          ? 'Đi tiếp ${formatKm(dist)}, sau đó ${step.instruction.toLowerCase()}'
-          : step.instruction + _thenArrive(state.stepIndex),
-    );
-  }
-
   /// Chọn giọng đọc tiếng Việt.
   ///
   /// Nhiều máy (vivo, Oppo, Xiaomi…) để mặc định engine đọc của hãng, không có tiếng
@@ -437,7 +430,7 @@ class NavigationNotifier extends _$NavigationNotifier {
       await _tts.setLanguage('vi-VN');
       await _tts.setSpeechRate(Platform.isIOS ? 0.52 : 0.5);
       await _tts.setPitch(1.0);
-      await _tts.awaitSpeakCompletion(false);
+      await _tts.awaitSpeakCompletion(true); // để biết khi nào đọc xong
 
       final voices = ((await _tts.getVoices) as List? ?? [])
           .whereType<Map<Object?, Object?>>()
@@ -481,16 +474,51 @@ class NavigationNotifier extends _$NavigationNotifier {
 
   static const _googleTts = 'com.google.android.tts';
 
-  void _speak(String text) {
-    _tts.stop();
-    final spoken = text
-        .replaceAllMapped(
-          RegExp(r'(\d) km(?=[\s,.]|$)'),
-          (m) => '${m[1]} ki lô mét',
-        )
-        .replaceAllMapped(RegExp(r'(\d) m(?=[\s,.]|$)'), (m) => '${m[1]} mét');
-    _tts.speak(spoken);
+  /// Thêm câu vào hàng đợi. [step] = câu thuộc chỗ rẽ nào: tới lượt mà xe đã qua chỗ
+  /// rẽ đó thì bỏ (không đọc câu lỗi thời). [urgent] = xoá hàng đợi, cắt câu đang
+  /// đọc (chỉ dùng cho "Bạn đã đến nơi").
+  void _say(String text, {int? step, bool urgent = false}) {
+    if (urgent) {
+      _voiceQueue.clear();
+      _tts.stop();
+    }
+    _voiceQueue.add((text: text, step: step));
+    // Dồn quá nhiều thì bỏ câu cũ nhất — câu mới luôn đúng thời điểm hơn.
+    while (_voiceQueue.length > 2) {
+      _voiceQueue.removeAt(0);
+    }
+    _pumpVoice();
   }
+
+  Future<void> _pumpVoice() async {
+    if (_speaking) return;
+    _speaking = true;
+    try {
+      while (_voiceQueue.isNotEmpty) {
+        final u = _voiceQueue.removeAt(0);
+        final stale =
+            u.step != null &&
+            (state.mode != NavMode.navigating || u.step != state.stepIndex);
+        if (stale) continue;
+        // Chặn trường hợp engine không báo "đọc xong" → hàng đợi kẹt mãi.
+        await _tts
+            .speak(_normalize(u.text))
+            .timeout(const Duration(seconds: 12), onTimeout: () => null);
+      }
+    } catch (_) {
+      // Lỗi engine đọc không được làm hỏng dẫn đường.
+    } finally {
+      _speaking = false;
+    }
+  }
+
+  /// "1.2 km" / "300 m" → đọc thành chữ cho engine tiếng Việt.
+  static String _normalize(String text) => text
+      .replaceAllMapped(
+        RegExp(r'(\d) km(?=[\s,.]|$)'),
+        (m) => '${m[1]} ki lô mét',
+      )
+      .replaceAllMapped(RegExp(r'(\d) m(?=[\s,.]|$)'), (m) => '${m[1]} mét');
 
   // ---------------- Giả lập ----------------
 
