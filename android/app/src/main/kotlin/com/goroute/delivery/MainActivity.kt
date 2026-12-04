@@ -1,4 +1,4 @@
-package com.loipd.delivery_map
+package com.goroute.delivery
 
 import io.flutter.embedding.android.FlutterActivity
 

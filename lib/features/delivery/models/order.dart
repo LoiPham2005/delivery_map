@@ -78,6 +78,8 @@ class Order {
     codAmount: codAmount,
     note: note,
     dueBy: dueBy,
+    status: status,
+    proof: proof,
   );
 
   Order withAddress(String a) => Order(

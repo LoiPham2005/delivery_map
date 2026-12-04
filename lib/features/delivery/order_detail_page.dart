@@ -271,7 +271,7 @@ class _ProofMap extends StatelessWidget {
           children: [
             TileLayer(
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.loipd.delivery_map',
+              userAgentPackageName: 'com.goroute.delivery',
               retinaMode: RetinaMode.isHighDensity(context),
             ),
             MarkerLayer(

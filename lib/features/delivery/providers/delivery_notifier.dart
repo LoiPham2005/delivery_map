@@ -8,6 +8,7 @@ import '../../../core/geo.dart';
 import '../models/order.dart';
 import '../models/route_plan.dart';
 import '../services/mock_orders.dart';
+import '../services/delivery_store.dart';
 import '../services/routing_service.dart';
 
 part 'delivery_notifier.g.dart';
@@ -125,13 +126,43 @@ class DeliveryNotifier extends _$DeliveryNotifier {
     final s = DeliveryState(depot: mockDepot, orders: mockOrders());
     // Tự xếp tuyến ngay khi mở app — tài xế không phải bấm gì.
     Future.microtask(optimize);
+    // Nạp lại kết quả giao đã lưu trên máy (tắt app mở lại vẫn còn).
+    Future.microtask(_restore);
     return s;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final saved = await ref.read(deliveryStoreProvider).loadAll();
+      if (saved.isEmpty) return;
+      final orders = [
+        for (final o in state.orders)
+          if (saved[o.id] case final r?)
+            o.copyWith(status: r.status, proof: r.proof)
+          else
+            o,
+      ];
+      final done = orders.every((o) => !o.isPending);
+      final first = saved.values
+          .map((r) => r.proof.at)
+          .reduce((a, b) => a.isBefore(b) ? a : b);
+      state = state.copyWith(
+        orders: orders,
+        phase: done ? TripPhase.finished : TripPhase.running,
+        startedAt: first,
+      );
+      final anchor = _anchor;
+      if (anchor != null) reorderFrom(anchor);
+    } catch (_) {
+      // Đọc lỗi → chạy như mới, không chặn app.
+    }
   }
 
   /// Dữ liệu demo nằm ở Hà Nội. Nếu tài xế đang ở xa (vd TP.HCM), dời cả kho + đơn
   /// về quanh chỗ tài xế đứng để demo được ở bất cứ đâu.
   Future<void> placeAround(LatLng me) async {
-    if (_relocated || state.startedAt != null) return;
+    // Mỗi lần mở app dời một lần (kể cả khi đã nạp lại đơn đã giao từ máy).
+    if (_relocated) return;
     _relocated = true;
     final shift = metersBetween(me, state.depot.location);
     if (shift < 30000) return;
@@ -296,7 +327,10 @@ class DeliveryNotifier extends _$DeliveryNotifier {
     DeliveryProof(at: DateTime.now(), failReason: reason, location: at),
   );
 
-  void reset() => state = build();
+  void reset() {
+    ref.read(deliveryStoreProvider).clear();
+    state = build();
+  }
 
   void _update(String id, OrderStatus status, DeliveryProof proof) {
     final orders = [
@@ -309,5 +343,37 @@ class DeliveryNotifier extends _$DeliveryNotifier {
       phase: done ? TripPhase.finished : null,
       finishedAt: done ? DateTime.now() : null,
     );
+    _persist(id, status, proof);
+  }
+
+  /// Lưu xuống máy; ảnh được chép vào thư mục riêng của app rồi mới lưu đường dẫn.
+  Future<void> _persist(
+    String id,
+    OrderStatus status,
+    DeliveryProof proof,
+  ) async {
+    final store = ref.read(deliveryStoreProvider);
+    try {
+      final kept = await store.keepPhoto(proof.photoPath, id);
+      final p = kept == proof.photoPath
+          ? proof
+          : DeliveryProof(
+              at: proof.at,
+              photoPath: kept,
+              signature: proof.signature,
+              failReason: proof.failReason,
+              location: proof.location,
+            );
+      await store.save(id, status, p);
+      if (kept != proof.photoPath) {
+        state = state.copyWith(
+          orders: [
+            for (final o in state.orders) o.id == id ? o.copyWith(proof: p) : o,
+          ],
+        );
+      }
+    } catch (_) {
+      // Lưu lỗi không làm hỏng việc giao trong phiên hiện tại.
+    }
   }
 }

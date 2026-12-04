@@ -608,7 +608,7 @@ class DeliveryMapPage extends HookConsumerWidget {
   static Widget _tiles(BuildContext context, String url, ColorFilter? filter) {
     final layer = TileLayer(
       urlTemplate: url,
-      userAgentPackageName: 'com.loipd.delivery_map',
+      userAgentPackageName: 'com.goroute.delivery',
       maxNativeZoom: 19,
       // Ô bản đồ chỉ 256 px, điện thoại màn 3x phải phóng to gấp 3 → nhoè. Màn mật độ
       // cao thì tải ô ở mức zoom kế tiếp (chi tiết gấp 4) rồi thu lại → nét gần gấp đôi.

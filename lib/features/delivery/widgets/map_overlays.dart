@@ -423,7 +423,7 @@ class _StyleThumb extends StatelessWidget {
     final img = Image.network(
       url,
       fit: BoxFit.cover,
-      headers: const {'User-Agent': 'com.loipd.delivery_map'},
+      headers: const {'User-Agent': 'com.goroute.delivery'},
       errorBuilder: (_, _, _) => Container(color: AppColors.bg),
     );
     final filter = style.filter;
