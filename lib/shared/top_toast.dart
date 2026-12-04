@@ -8,13 +8,13 @@ import '../design/app_theme.dart';
 OverlayEntry? _current;
 Timer? _timer;
 
-/// Thông báo nhỏ ở góc trên bên trái — không che thẻ / nút ở đáy màn hình.
+/// Thông báo nổi ở đầu màn hình — không che thẻ / nút ở đáy màn hình.
 void showTopToast(
   BuildContext context,
   String message, {
   IconData icon = Icons.check_circle_rounded,
   Color color = AppColors.success,
-  Duration duration = const Duration(milliseconds: 2500),
+  Duration duration = const Duration(milliseconds: 3000),
 }) {
   final overlay = Overlay.of(context, rootOverlay: true);
   _timer?.cancel();
@@ -25,54 +25,62 @@ void showTopToast(
     builder: (context) => Positioned(
       top: MediaQuery.paddingOf(context).top + 8,
       left: 12,
-      right: 72,
+      right: 12,
       child:
-          Align(
-                alignment: Alignment.topLeft,
-                child: Material(
-                  color: Colors.transparent,
-                  child: GestureDetector(
-                    onTap: () {
-                      if (_current == entry) {
-                        entry.remove();
-                        _current = null;
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.ink,
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: AppShadows.card,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(icon, color: color, size: 18),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              message,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                              ),
+          Material(
+                color: Colors.transparent,
+                child: GestureDetector(
+                  onTap: () {
+                    if (_current == entry) {
+                      entry.remove();
+                      _current = null;
+                    }
+                  },
+                  // Nền màu đậm theo loại thông báo (xanh = thành công, đỏ = lỗi), chữ to,
+                  // biểu tượng trong vòng tròn — nổi hẳn trên bản đồ.
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: color.withValues(alpha: 0.4),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(icon, color: color, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            message,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               )
               .animate()
               .fadeIn(duration: 180.ms)
-              .slideY(
-                begin: -0.6,
-                duration: 260.ms,
-                curve: Curves.easeOutCubic,
-              ),
+              .slideY(begin: -0.6, duration: 320.ms, curve: Curves.easeOutBack),
     ),
   );
 

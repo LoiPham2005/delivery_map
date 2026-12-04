@@ -49,6 +49,7 @@ class NavState {
     this.simPosition,
     this.simHeading = 0,
     this.drivenM = 0,
+    this.simSpeed = 1,
   });
 
   final NavMode mode;
@@ -75,6 +76,9 @@ class NavState {
   /// Tổng quãng đường đã chạy trong ngày.
   final double drivenM;
 
+  /// Tua nhanh xe chạy thử: 1×, 2×, 4×.
+  final int simSpeed;
+
   NavStep? get nextStep {
     final steps = route?.steps;
     if (steps == null || steps.isEmpty) return null;
@@ -95,6 +99,7 @@ class NavState {
     LatLng? Function()? simPosition,
     double? simHeading,
     double? drivenM,
+    int? simSpeed,
   }) => NavState(
     mode: mode ?? this.mode,
     orderId: orderId != null ? orderId() : this.orderId,
@@ -109,6 +114,7 @@ class NavState {
     simPosition: simPosition != null ? simPosition() : this.simPosition,
     simHeading: simHeading ?? this.simHeading,
     drivenM: drivenM ?? this.drivenM,
+    simSpeed: simSpeed ?? this.simSpeed,
   );
 }
 
@@ -218,6 +224,14 @@ class NavigationNotifier extends _$NavigationNotifier {
     _speakStep();
   }
 
+  /// Đổi tốc độ tua của xe chạy thử: 1× → 2× → 4× → 1×.
+  /// Không có 8×: xe qua chỗ rẽ nhanh hơn giọng đọc kịp đọc, câu nào cũng bị cắt.
+  void cycleSimSpeed() {
+    const speeds = [1, 2, 4];
+    final i = speeds.indexOf(state.simSpeed);
+    state = state.copyWith(simSpeed: speeds[(i + 1) % speeds.length]);
+  }
+
   void toggleSimulation() {
     if (state.simulating) {
       _stopSim();
@@ -231,7 +245,8 @@ class NavigationNotifier extends _$NavigationNotifier {
   void close() {
     _stopSim();
     _tts.stop();
-    state = NavState(drivenM: state.drivenM);
+    // Giữ mức tua nhanh đã chọn cho chuyến chạy thử sau.
+    state = NavState(drivenM: state.drivenM, simSpeed: state.simSpeed);
   }
 
   void reset() {
@@ -498,7 +513,7 @@ class NavigationNotifier extends _$NavigationNotifier {
   void _simStep() {
     final geo = state.route?.geometry;
     if (geo == null || state.mode != NavMode.navigating) return _stopSim();
-    var left = _simSpeedMps * _tick.inMilliseconds / 1000;
+    var left = _simSpeedMps * state.simSpeed * _tick.inMilliseconds / 1000;
     while (left > 0 && _seg < geo.length - 1) {
       final len = metersBetween(geo[_seg], geo[_seg + 1]);
       final rest = len * (1 - _t);

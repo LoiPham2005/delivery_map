@@ -418,10 +418,14 @@ class _Row extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
+          flex: 5,
           child: Text(label, style: const TextStyle(color: AppColors.muted)),
         ),
         const SizedBox(width: 12),
-        Flexible(
+        // Expanded (không phải Flexible): ô giá trị luôn rộng hết phần của nó nên
+        // chữ canh phải sát mép thẻ — Flexible co theo chữ, chữ ngắn bị lệch vào giữa.
+        Expanded(
+          flex: 6,
           child: Text(
             value,
             textAlign: TextAlign.right,

@@ -42,7 +42,8 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
       signature,
       () => signature.isNotEmpty,
     );
-    final hasProof = photo.value != null || hasSignature;
+    // Bắt buộc có ảnh hàng đã giao; chữ ký chỉ thêm vào cho chắc, không thay được ảnh.
+    final hasProof = photo.value != null;
     final text = Theme.of(context).textTheme;
 
     // Xác nhận xa địa chỉ → cảnh báo (vẫn cho xác nhận, vị trí được lưu để đối soát).
@@ -323,7 +324,7 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
             ),
           const SizedBox(height: 12),
           _Card(
-            title: 'Ảnh hàng đã giao',
+            title: 'Ảnh hàng đã giao (bắt buộc)',
             child: InkWell(
               onTap: takePhoto,
               borderRadius: BorderRadius.circular(14),
@@ -413,13 +414,13 @@ class ConfirmDeliveryPage extends HookConsumerWidget {
           children: [
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-              // Cần ít nhất 1 bằng chứng: ảnh hoặc chữ ký (có cả 2 càng tốt).
+              // Chỉ sáng khi đã có ảnh (chữ ký không bắt buộc).
               onPressed: hasProof ? confirm : null,
               icon: Icon(
                 hasProof ? Icons.check_rounded : Icons.add_a_photo_rounded,
               ),
               label: Text(
-                hasProof ? 'Xác nhận đã giao' : 'Cần ảnh hoặc chữ ký',
+                hasProof ? 'Xác nhận đã giao' : 'Chụp ảnh hàng để xác nhận',
               ),
             ),
             const SizedBox(height: 4),

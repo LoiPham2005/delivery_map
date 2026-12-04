@@ -9,6 +9,7 @@ import '../../../core/geo.dart' show formatDuration, formatKm;
 import '../../../design/app_theme.dart';
 import '../models/order.dart';
 import '../models/place.dart';
+import '../order_detail_page.dart';
 import '../providers/delivery_notifier.dart';
 import '../providers/navigation_notifier.dart';
 
@@ -535,8 +536,20 @@ class PlaceCard extends ConsumerWidget {
                 ),
               ],
             )
-          else
+          else ...[
             _StatusBanner(o),
+            const SizedBox(height: 10),
+            // Đơn đã xong → xem lại ảnh, chữ ký, vị trí lúc xác nhận.
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => OrderDetailPage(orderId: o.id),
+                ),
+              ),
+              icon: const Icon(Icons.receipt_long_rounded),
+              label: const Text('Xem chi tiết'),
+            ),
+          ],
           if (o.isPending && route != null)
             Center(
               child: TextButton.icon(
@@ -559,12 +572,13 @@ class NavBottomBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Chỉ vẽ lại khi con số hiển thị đổi (không phải mỗi lần xe nhích).
-    final (remainingS, remainingM, simulating) = ref.watch(
+    final (remainingS, remainingM, simulating, simSpeed) = ref.watch(
       navigationProvider.select(
         (n) => (
           (n.remainingS / 15).round() * 15.0,
           (n.remainingM / 50).round() * 50.0,
           n.simulating,
+          n.simSpeed,
         ),
       ),
     );
@@ -602,6 +616,35 @@ class NavBottomBar extends ConsumerWidget {
               ],
             ),
           ),
+          // Tua nhanh (chỉ khi đang chạy thử): chạm để đổi 1× → 2× → 4×.
+          if (simulating) ...[
+            TextButton(
+              onPressed: notifier.cycleSimSpeed,
+              style: TextButton.styleFrom(
+                backgroundColor: simSpeed > 1
+                    ? AppColors.accent
+                    : AppColors.accentSoft,
+                foregroundColor: simSpeed > 1 ? Colors.white : AppColors.accent,
+                minimumSize: const Size(52, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(22),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.fast_forward_rounded, size: 18),
+                  const SizedBox(width: 2),
+                  Text(
+                    '$simSpeed×',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           IconButton(
             onPressed: notifier.toggleSimulation,
             tooltip: 'Mô phỏng xe chạy',
