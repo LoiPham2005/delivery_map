@@ -1,0 +1,85 @@
+CHÍNH SÁCH QUYỀN RIÊNG TƯ – GOROUTE
+
+Cập nhật lần cuối: 04/12/2026
+
+GoRoute là ứng dụng dẫn đường cho tài xế giao hàng, được phát hành dưới dạng bản thử nghiệm. Trang này giải thích ứng dụng sử dụng những dữ liệu nào và vì sao.
+
+1. Dữ liệu ứng dụng sử dụng
+
+• Vị trí (chính xác và gần đúng): dùng để hiển thị vị trí của bạn trên bản đồ, tính đường đi, dẫn đường từng chỗ rẽ và chọn đơn giao gần bạn nhất. Vị trí chỉ được đọc khi ứng dụng đang mở.
+• Ảnh: ảnh hàng đã giao do bạn chụp hoặc chọn từ thư viện, làm bằng chứng giao hàng.
+• Chữ ký: chữ ký người nhận vẽ trên màn hình (không bắt buộc).
+• Kết quả giao hàng: trạng thái đơn, thời điểm và vị trí lúc xác nhận.
+• Địa điểm đã lưu: tên và toạ độ các địa điểm bạn tự lưu.
+
+2. Dữ liệu được lưu ở đâu
+
+Ảnh, chữ ký, kết quả giao hàng và địa điểm đã lưu chỉ được lưu trên thiết bị của bạn. Ứng dụng không có tài khoản, không có máy chủ riêng và không tải các dữ liệu này lên bất kỳ đâu. Bạn có thể xoá chúng bằng nút “Làm lại từ đầu” trong ứng dụng, xoá dữ liệu ứng dụng hoặc gỡ ứng dụng.
+
+3. Dữ liệu gửi tới dịch vụ bên thứ ba
+
+Để hiển thị bản đồ, tính đường và tìm địa điểm, ứng dụng gửi toạ độ (không kèm tên, số điện thoại hay thông tin nhận dạng nào của bạn) tới các dịch vụ bản đồ công cộng sau:
+
+• Máy chủ ô bản đồ OpenStreetMap, Esri và OpenTopoMap (tải hình bản đồ quanh khu vực đang xem).
+• OSRM (project-osrm.org) – tính đường đi và chỉ dẫn rẽ.
+• Nominatim (nominatim.openstreetmap.org) – tìm địa điểm và tra địa chỉ từ toạ độ.
+
+Các dịch vụ này có chính sách quyền riêng tư riêng của họ. Giọng đọc chỉ dẫn sử dụng công cụ chuyển văn bản thành giọng nói có sẵn trên thiết bị.
+
+4. Những gì ứng dụng không làm
+
+• Không thu thập tên, email, số điện thoại hay danh bạ của bạn.
+• Không hiển thị quảng cáo, không dùng công cụ theo dõi hay phân tích hành vi.
+• Không bán hoặc chia sẻ dữ liệu cá nhân cho bên thứ ba.
+
+5. Trẻ em
+
+Ứng dụng dành cho người từ 18 tuổi trở lên và không cố ý thu thập dữ liệu của trẻ em.
+
+6. Liên hệ
+
+Mọi câu hỏi về chính sách này, vui lòng gửi email tới phamducloi919@gmail.com.
+
+——————————
+
+PRIVACY POLICY – GOROUTE
+
+Last updated: 4 December 2026
+
+GoRoute is a navigation app for delivery drivers, distributed as a test build. This page explains what data the app uses and why.
+
+1. Data the app uses
+
+• Location (precise and approximate): to show your position on the map, calculate routes, give turn-by-turn directions and pick the delivery nearest to you. Location is only read while the app is open.
+• Photos: proof-of-delivery photos you take or pick from your gallery.
+• Signature: the recipient's on-screen signature (optional).
+• Delivery results: order status, time and location at confirmation.
+• Saved places: names and coordinates of places you save.
+
+2. Where data is stored
+
+Photos, signatures, delivery results and saved places are stored only on your device. The app has no accounts and no backend server, and does not upload this data anywhere. You can delete it with the “Start over” button in the app, by clearing the app's data, or by uninstalling the app.
+
+3. Data sent to third-party services
+
+To display maps, calculate routes and search for places, the app sends coordinates (without your name, phone number or any identifying information) to these public map services:
+
+• OpenStreetMap, Esri and OpenTopoMap tile servers (map images of the area being viewed).
+• OSRM (project-osrm.org) – routing and turn instructions.
+• Nominatim (nominatim.openstreetmap.org) – place search and reverse geocoding.
+
+These services have their own privacy policies. Voice guidance uses the text-to-speech engine built into your device.
+
+4. What the app does not do
+
+• It does not collect your name, email, phone number or contacts.
+• It shows no ads and uses no tracking or analytics.
+• It does not sell or share personal data with third parties.
+
+5. Children
+
+The app is intended for users aged 18 and over and does not knowingly collect data from children.
+
+6. Contact
+
+For any questions about this policy, email phamducloi919@gmail.com.
