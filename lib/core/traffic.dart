@@ -1,13 +1,12 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_constants.dart';
+
 part 'traffic.g.dart';
 
-/// API key TomTom (miễn phí ~2.500 lượt/ngày, developer.tomtom.com).
-///
-/// Không ghi thẳng vào code: truyền lúc build bằng
-/// `--dart-define-from-file=env.json` (file env.json không đưa lên git).
-const tomtomKey = String.fromEnvironment('TOMTOM_KEY');
+/// API key TomTom — sửa ở `AppConstants.tomtomKey`.
+const tomtomKey = AppConstants.tomtomKey;
 
 bool get hasTrafficKey => tomtomKey.isNotEmpty;
 

@@ -5,16 +5,14 @@
       "name": "GoRoute (debug)",
       "request": "launch",
       "type": "dart",
-      "program": "lib/main.dart",
-      "toolArgs": ["--dart-define-from-file=env.json"]
+      "program": "lib/main.dart"
     },
     {
       "name": "GoRoute (profile)",
       "request": "launch",
       "type": "dart",
       "flutterMode": "profile",
-      "program": "lib/main.dart",
-      "toolArgs": ["--dart-define-from-file=env.json"]
+      "program": "lib/main.dart"
     }
   ]
 }

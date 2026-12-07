@@ -23,6 +23,7 @@ GoRoute là ứng dụng dẫn đường cho tài xế giao hàng, được phá
 • Máy chủ ô bản đồ OpenStreetMap, Esri và OpenTopoMap (tải hình bản đồ quanh khu vực đang xem).
 • OSRM (project-osrm.org) – tính đường đi và chỉ dẫn rẽ.
 • Nominatim (nominatim.openstreetmap.org) – tìm địa điểm và tra địa chỉ từ toạ độ.
+• TomTom (api.tomtom.com) – hiển thị mật độ giao thông thực tế và đoạn kẹt xe trên tuyến đường.
 
 Các dịch vụ này có chính sách quyền riêng tư riêng của họ. Giọng đọc chỉ dẫn sử dụng công cụ chuyển văn bản thành giọng nói có sẵn trên thiết bị.
 
@@ -67,6 +68,7 @@ To display maps, calculate routes and search for places, the app sends coordinat
 • OpenStreetMap, Esri and OpenTopoMap tile servers (map images of the area being viewed).
 • OSRM (project-osrm.org) – routing and turn instructions.
 • Nominatim (nominatim.openstreetmap.org) – place search and reverse geocoding.
+• TomTom (api.tomtom.com) – live traffic density and congestion along the route.
 
 These services have their own privacy policies. Voice guidance uses the text-to-speech engine built into your device.
 
