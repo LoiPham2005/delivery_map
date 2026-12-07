@@ -32,7 +32,7 @@
 <body>
 
 <h1>Hướng dẫn đẩy GoRoute lên Google Play</h1>
-<p class="muted">Kênh Thử nghiệm nội bộ (Internal testing) • ghi lại theo đúng các bước đã làm ngày 07/12/2026</p>
+<p class="muted">Kênh Thử nghiệm nội bộ (Internal testing) • ghi lại theo đúng các bước đã làm ngày 07/12/2026 • bản hiện tại 1.0.2 (mã 3)</p>
 
 <div class="toc">
 <ol>
@@ -44,8 +44,10 @@
   <li><a href="#cai">Cài app trên điện thoại</a></li>
   <li><a href="#store">Trang thông tin cửa hàng (logo, mô tả, ảnh)</a></li>
   <li><a href="#thiet-lap">10 mục thiết lập ứng dụng</a></li>
-  <li><a href="#gui-duyet">Gửi Google xem xét</a></li>
-  <li><a href="#ban-moi">Lần sau: đẩy bản mới (1.0.1, 1.0.2…)</a></li>
+  <li><a href="#gui-duyet">Vì sao chưa hiện logo — cần Google duyệt</a></li>
+  <li><a href="#khep-kin">Thử nghiệm khép kín để được duyệt (sửa các lỗi gặp phải)</a></li>
+  <li><a href="#ban-moi">Lần sau: đẩy bản mới (nội bộ và Store thật)</a></li>
+  <li><a href="#loi">Các lỗi đã gặp và cách xử lý</a></li>
   <li><a href="#luu-y">Lưu ý quan trọng</a></li>
 </ol>
 </div>
@@ -251,28 +253,98 @@ Bản thử nghiệm đầu tiên: dẫn đường giao hàng, chỉ đường b
 <figure><img src="img/46-checklist-xong.jpg" style="max-height:440px"><figcaption>Các mục đã gạch ngang = xong.</figcaption></figure>
 
 <!-- ============================================================ -->
-<h2 id="gui-duyet" class="page-break">9. Gửi Google xem xét</h2>
-<ol>
-  <li>Menu trái → <b>Tổng quan về việc xuất bản</b> (icon tờ giấy có đồng hồ).</li>
-  <li>Bấm <b>Gửi ứng dụng đi xem xét</b> → xác nhận.</li>
-  <li>Chờ 1–3 ngày (tài khoản mới có thể lâu hơn). Duyệt xong Play hiện đúng tên <b>GoRoute</b> + logo, mất chữ “(unreviewed)”.</li>
-</ol>
-<figure><img src="img/25-tong-quan-xuat-ban.jpg" style="max-height:420px"><figcaption>Tổng quan về việc xuất bản — các thay đổi chờ gửi đi xem xét.</figcaption></figure>
-<figure><img src="img/47-phat-hanh-cong-khai.jpg" style="max-height:400px"><figcaption>Phát hành công khai cần thử nghiệm khép kín ≥ 12 người trong 14 ngày — chưa cần cho mục đích gửi nhà tuyển dụng.</figcaption></figure>
+<h2 id="gui-duyet" class="page-break">9. Vì sao chưa hiện logo — cần Google duyệt</h2>
+<p>Làm xong 10 mục, phần “Hoàn tất bước thiết lập ứng dụng” biến mất khỏi Trang tổng quan — nghĩa là thiết lập đã đủ.</p>
+<figure><img src="img/48-thiet-lap-xong.jpg" style="max-height:420px"><figcaption>Thiết lập xong: Trang tổng quan chỉ còn Thử nghiệm khép kín và Phát hành công khai.</figcaption></figure>
+<p>Nhưng trên Play vẫn hiện <code>com.goroute.delivery (unreviewed)</code> với logo Android xám, và nút <b>Gửi ứng dụng đi xem xét</b> vẫn mờ. Lý do:</p>
+<div class="warn"><b>Google không xét duyệt kênh Thử nghiệm nội bộ.</b> Khi app chỉ có kênh nội bộ thì không có gì để gửi duyệt, nên logo, ảnh, mô tả đã tải lên sẽ <b>chưa hiện</b>. App vẫn cài và chạy bình thường (icon ngoài màn hình điện thoại vẫn là GoRoute).</div>
+<div class="row">
+  <figure><img src="img/25-tong-quan-xuat-ban.jpg"><figcaption>Nút “Gửi ứng dụng đi xem xét” mờ khi chỉ có kênh nội bộ.</figcaption></figure>
+  <figure class="phone"><img src="img/50-play-unreviewed.jpg"><figcaption>Trên điện thoại: tên gói + logo xám.</figcaption></figure>
+</div>
+<p>Muốn hiện đúng tên GoRoute + logo → phải có một bản ở kênh <b>Thử nghiệm khép kín</b> rồi gửi Google duyệt (mục 10). Chỉ cần gửi nhà tuyển dụng cài thử thì không bắt buộc.</p>
 
 <!-- ============================================================ -->
-<h2 id="ban-moi">10. Lần sau: đẩy bản mới</h2>
+<h2 id="khep-kin" class="page-break">10. Thử nghiệm khép kín để được duyệt</h2>
+<div class="tip">Kênh khép kín <b>không</b> bắt buộc 12 người. Con số 12 người × 14 ngày chỉ cần khi xin <b>phát hành công khai</b> cho mọi người.</div>
+
+<h3>Bước 1 — Đưa bản từ kênh nội bộ sang khép kín</h3>
+<p>Ở <b>Thử nghiệm nội bộ</b>, dòng bản phát hành → <b>Quảng bá bản phát hành</b> → <b>Thử nghiệm khép kín</b> → <b>Thử nghiệm khép kín - Alpha</b>. Không cần tải lại AAB.</p>
+<div class="row">
+  <figure><img src="img/49-noi-bo-ban-2.jpg"><figcaption>Bản 2 (1.0.1) đã phát hành nội bộ.</figcaption></figure>
+  <figure><img src="img/51-quang-ba-khep-kin.jpg"><figcaption>Quảng bá bản phát hành → Thử nghiệm khép kín - Alpha.</figcaption></figure>
+</div>
+
+<h3>Bước 2 — Sửa 2 lỗi đỏ</h3>
+<figure><img src="img/52-loi-khep-kin.jpg" style="max-height:430px"><figcaption>2 lỗi khi tạo bản khép kín lần đầu.</figcaption></figure>
+<table>
+  <tr><th style="width:38%">Lỗi</th><th>Cách sửa</th></tr>
+  <tr><td>Chưa có quốc gia/khu vực nào</td><td>Bấm <b>Thêm quốc gia/khu vực</b> → chọn <b>tất cả</b> (hoặc Việt Nam). Chọn tất cả cũng không sao vì chỉ email trong danh sách mới tải được.</td></tr>
+  <tr><td>Phải cho biết có dùng quyền <b>Dịch vụ trên nền trước</b> không</td><td>App không dùng, nhưng 2 thư viện định vị (geolocator, location) tự thêm quyền <code>FOREGROUND_SERVICE</code> và <code>FOREGROUND_SERVICE_LOCATION</code>. Đã gỡ 2 quyền này trong <code>android/app/src/main/AndroidManifest.xml</code> bằng <code>tools:node="remove"</code>, build lại bản <b>1.0.2+3</b>. Sau đó ở “Chuyển đến phần khai báo” chọn <b>Không</b>.</td></tr>
+</table>
+<pre>&lt;manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"&gt;
+    &lt;uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" /&gt;
+    &lt;uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" /&gt;</pre>
+
+<h3>Bước 3 — Thay bản ở cả 2 kênh bằng bản 3 (1.0.2)</h3>
+<p>Bản 2 ở kênh nội bộ vẫn còn quyền chạy nền, nên phải thay ở <b>cả</b> kênh nội bộ và kênh khép kín.</p>
+<ol>
+  <li>Kênh khép kín: tải AAB <code>GoRoute-v1.0.2-build3-….aab</code> lên.</li>
+  <li>Kênh nội bộ: <b>Tạo bản phát hành mới</b> → <b>Thêm từ thư viện</b> → chọn <b>3 (1.0.2)</b>. <b>Đừng bấm “Tải lên” lại</b> — sẽ báo “Mã phiên bản 3 đã được sử dụng” (xem mục 12).</li>
+  <li>Bản 2 (1.0.1) nằm ở mục “Không được đưa vào” là đúng — nó sẽ bị thay.</li>
+  <li>Tên bản phát hành <code>3 (1.0.2)</code>, ghi chú → <b>Tiếp theo</b> → <b>Lưu và phát hành</b>.</li>
+</ol>
+<div class="row">
+  <figure><img src="img/53-khep-kin-ban-3.jpg"><figcaption>Kênh khép kín đã có bản 3 (1.0.2).</figcaption></figure>
+  <figure><img src="img/55-khong-dua-vao.jpg"><figcaption>Kênh nội bộ: bản 2 “không được đưa vào” → bị thay.</figcaption></figure>
+</div>
+
+<h3>Bước 4 — Chọn người thử nghiệm cho kênh khép kín</h3>
+<p>Menu trái → <b>Kiểm thử và phát hành → Thử nghiệm → Thử nghiệm khép kín</b> → kênh <b>Alpha</b> → tab <b>Nhân viên kiểm thử</b> (khác với tab cùng tên ở kênh nội bộ):</p>
+<ol>
+  <li>Tích danh sách <code>test</code>.</li>
+  <li>Email/URL nhận ý kiến phản hồi: <code>phamducloi919@gmail.com</code>.</li>
+  <li><b>Lưu</b> → ở danh sách việc bấm <b>Xem trước và xác nhận bản phát hành</b> → <b>Lưu và phát hành</b>.</li>
+</ol>
+<figure><img src="img/56-khep-kin-tester.jpg" style="max-height:430px"><figcaption>Kênh Alpha: tích “test”, điền email phản hồi.</figcaption></figure>
+
+<h3>Bước 5 — Khai báo Mã nhận dạng cho quảng cáo (AD_ID)</h3>
+<p>Khi bấm gửi duyệt, Play báo “Chưa hoàn tất phần khai báo về Mã nhận dạng cho quảng cáo” (bắt buộc với app nhắm Android 13+).</p>
+<ol>
+  <li>Bấm <b>Xem sự cố</b> → <b>Hoàn thành biểu mẫu khai báo</b>.</li>
+  <li>“Ứng dụng có dùng mã nhận dạng cho quảng cáo không” → <b>Không</b> → <b>Lưu</b>. (Đã kiểm tra: bản build không có quyền <code>AD_ID</code>.)</li>
+  <li>Đường khác: <b>Theo dõi và cải thiện → Chính sách và chương trình → Nội dung ứng dụng → Mã nhận dạng cho quảng cáo</b>.</li>
+</ol>
+<div class="row">
+  <figure><img src="img/57-loi-ad-id.jpg"><figcaption>Lỗi thiếu khai báo mã nhận dạng quảng cáo.</figcaption></figure>
+  <figure><img src="img/58-xem-su-co.jpg"><figcaption>Khung đỏ → Xem sự cố.</figcaption></figure>
+</div>
+
+<h3>Bước 6 — Gửi duyệt</h3>
+<ol>
+  <li>Menu trái → <b>Tổng quan về việc xuất bản</b> → nút <b>Gửi … nội dung thay đổi để được xem xét</b> (đã sáng) → xác nhận.</li>
+  <li>Google chạy kiểm tra nhanh (tối đa ~14 phút); không có lỗi thì tự gửi đi duyệt.</li>
+  <li>Chờ 1–3 ngày (tài khoản mới có thể lâu hơn). Google gửi email báo kết quả. Duyệt xong Play hiện tên GoRoute, logo, ảnh, mô tả — cả với tester kênh nội bộ.</li>
+  <li>Trong lúc chờ, trên điện thoại vẫn hiện “(unreviewed)” + logo xám — bình thường. Mục danh mục “Bản đồ và dẫn đường” hiện ra là thông tin đã lưu đúng.</li>
+</ol>
+<figure><img src="img/59-gui-xem-xet.jpg" style="max-height:430px"><figcaption>Gửi 14 nội dung thay đổi để được xem xét — kèm quy trình kiểm tra nhanh.</figcaption></figure>
+<div class="tip">Lỡ bấm thoát giữa chừng: bản đang làm được lưu nháp. Vào lại <b>Kiểm thử và phát hành → Thử nghiệm khép kín → Alpha → Chỉnh sửa bản phát hành</b>.</div>
+<figure><img src="img/47-phat-hanh-cong-khai.jpg" style="max-height:380px"><figcaption>Phát hành công khai (cho mọi người) cần khép kín ≥ 12 người trong 14 ngày — chưa cần.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2 id="ban-moi" class="page-break">11. Lần sau: đẩy bản mới</h2>
 <h3>Bước 1 — Tăng version trong <code>pubspec.yaml</code></h3>
 <p>Dạng <code>version: tên+mã</code>:</p>
 <ul>
-  <li><b>Tên</b> (<code>1.0.1</code>): người dùng nhìn thấy, đặt tuỳ ý.</li>
-  <li><b>Mã</b> (<code>+2</code>): Play dùng để phân biệt, <b>mỗi lần tải lên phải lớn hơn mọi lần trước</b> (kể cả bản đã xoá).</li>
+  <li><b>Tên</b> (<code>1.0.3</code>): người dùng nhìn thấy, đặt tuỳ ý.</li>
+  <li><b>Mã</b> (<code>+4</code>): Play dùng để phân biệt, <b>mỗi lần tải lên phải lớn hơn mọi lần trước</b> (kể cả bản đã xoá).</li>
 </ul>
 <table>
   <tr><th>Lần</th><th>version</th></tr>
-  <tr><td>Đã đẩy</td><td><code>1.0.0+1</code></td></tr>
-  <tr><td>Tiếp theo</td><td><code>1.0.1+2</code></td></tr>
-  <tr><td>Sau đó</td><td><code>1.0.2+3</code>, <code>1.1.0+4</code>, …</td></tr>
+  <tr><td>Đã đẩy</td><td><code>1.0.0+1</code> (bản đầu), <code>1.0.1+2</code> (thêm lớp giao thông), <code>1.0.2+3</code> (gỡ quyền chạy nền)</td></tr>
+  <tr><td>Tiếp theo</td><td><code>1.0.3+4</code></td></tr>
+  <tr><td>Sau đó</td><td><code>1.0.4+5</code>, <code>1.1.0+6</code>, …</td></tr>
 </table>
 <h3>Bước 2 — Build</h3>
 <pre>cd /Users/loipd/personal/delivery_map
@@ -281,13 +353,53 @@ fvm flutter build appbundle --release</pre>
 <h3>Bước 3 — Tải lên</h3>
 <ol>
   <li><b>Kiểm thử và phát hành → Thử nghiệm nội bộ → Tạo bản phát hành mới</b>.</li>
-  <li>Tải AAB mới, viết ghi chú (vd: “Thêm mật độ giao thông thực tế, tô màu đoạn kẹt xe trên tuyến”).</li>
+  <li><b>Tải lên</b> AAB mới, viết ghi chú (vd: “Thêm mật độ giao thông thực tế, tô màu đoạn kẹt xe trên tuyến”).</li>
   <li><b>Tiếp theo → Lưu và phát hành</b>.</li>
+  <li>Muốn kênh khép kín cũng có bản mới: ở dòng bản vừa phát hành → <b>Quảng bá bản phát hành → Thử nghiệm khép kín - Alpha</b> (hoặc trong kênh khép kín dùng <b>Thêm từ thư viện</b>).</li>
 </ol>
+<div class="tip">Một file AAB chỉ <b>Tải lên</b> một lần. Đã tải lên rồi thì các kênh khác dùng <b>Thêm từ thư viện</b> hoặc <b>Quảng bá bản phát hành</b>.</div>
 <p>Danh sách tester giữ nguyên. Máy đã cài sẽ tự nhận bản cập nhật sau vài phút – vài tiếng, hoặc vào trang app trên Play bấm <b>Cập nhật</b>.</p>
 
+<h3>Khi app đã lên Store thật (kênh Phát hành công khai)</h3>
+<ol>
+  <li>Tăng version, build AAB như trên.</li>
+  <li>Nên đẩy lên <b>Thử nghiệm nội bộ</b> trước, tự cài thử. Ổn rồi ở bản đó bấm <b>Quảng bá bản phát hành → Phát hành công khai</b> (không tải lại file).</li>
+  <li>Hoặc vào thẳng <b>Kiểm thử và phát hành → Phát hành công khai → Tạo bản phát hành mới</b> → Tải lên AAB.</li>
+  <li>Ghi chú phát hành = mục “Có gì mới” người dùng thấy trên Store.</li>
+  <li>Có thể <b>phát hành dần</b> (vd 20% người dùng), không lỗi thì <b>Tăng tỉ lệ</b> lên 100%.</li>
+  <li><b>Tiếp theo → Lưu → Tổng quan về việc xuất bản → Gửi đi xem xét</b>. Bản cập nhật thường duyệt vài giờ – 1–2 ngày; máy người dùng tự cập nhật.</li>
+</ol>
+
+<h3>Lên Store lần đầu (Phát hành công khai) — điều kiện tài khoản cá nhân mới</h3>
+<ol>
+  <li>Kênh khép kín có <b>≥ 12 người</b> nhận lời tham gia (bấm link mời, cài app), giữ liên tục <b>14 ngày</b>. Danh sách <code>test</code> phải có đủ 12 email Gmail thật.</li>
+  <li>Đủ 14 ngày → Trang tổng quan → <b>Đăng ký phát hành công khai</b> → trả lời câu hỏi về quá trình thử nghiệm (test thế nào, phản hồi gì, đã sửa gì). Google duyệt ~7 ngày.</li>
+  <li>Được duyệt → <b>Phát hành công khai → Tạo bản phát hành mới</b> (Thêm từ thư viện / Quảng bá từ khép kín) → chọn quốc gia → gửi xem xét (1–7 ngày).</li>
+  <li>Trang cửa hàng, chính sách, an toàn dữ liệu… dùng chung mọi kênh, không phải làm lại. Tổng thời gian ít nhất ~3 tuần.</li>
+</ol>
+
 <!-- ============================================================ -->
-<h2 id="luu-y">11. Lưu ý quan trọng</h2>
+<h2 id="loi" class="page-break">12. Các lỗi đã gặp và cách xử lý</h2>
+<table>
+  <tr><th style="width:38%">Gặp</th><th>Xử lý</th></tr>
+  <tr><td>Nút <b>Tạo ứng dụng</b> mờ</td><td>Chưa xác minh số điện thoại (mục 2). Xong rồi vẫn mờ thì F5.</td></tr>
+  <tr><td>Thêm email tester mà nút Lưu mờ</td><td>Gõ email xong phải nhấn <b>Enter</b> để email xuống ô “Đã thêm”.</td></tr>
+  <tr><td>Lỡ tải nhầm file AAB cũ</td><td>Còn đang tải: bấm Huỷ. Tải xong rồi: mã phiên bản đó coi như đã dùng, lần sau phải tăng mã.</td></tr>
+  <tr><td>Điện thoại báo “Không tìm thấy mục nào”</td><td>Vừa phát hành, đợi 15 phút – 2 tiếng. Kiểm tra Play Store đăng nhập đúng email tester.</td></tr>
+  <tr><td>Không cài được bản trên Play</td><td>Gỡ GoRoute cài từ file APK trước (khác khoá ký).</td></tr>
+  <tr><td>Play hiện tên gói + logo xám “(unreviewed)”</td><td>Chưa được Google duyệt — xem mục 9, 10.</td></tr>
+  <tr><td>Nút <b>Tiếp theo</b> mờ dù đã trả lời hết</td><td>Bấm <b>Lưu</b> trước, đợi vài giây hoặc F5.</td></tr>
+  <tr><td>Nút <b>Gửi ứng dụng đi xem xét</b> mờ dù thiết lập xong</td><td>Chỉ có kênh nội bộ → cần tạo bản ở kênh khép kín (mục 10).</td></tr>
+  <tr><td>Chưa có quốc gia/khu vực cho kênh</td><td>Thêm quốc gia/khu vực → chọn tất cả.</td></tr>
+  <tr><td>Phải khai báo quyền Dịch vụ trên nền trước</td><td>Gỡ quyền trong AndroidManifest (mục 10, bước 2), build mã mới, chọn “Không”.</td></tr>
+  <tr><td>“Chưa hoàn tất phần khai báo về Mã nhận dạng cho quảng cáo”</td><td>Xem sự cố → Hoàn thành biểu mẫu khai báo → <b>Không</b> → Lưu (mục 10, bước 5).</td></tr>
+  <tr><td>Thoát nhầm khỏi bản phát hành đang làm</td><td>Bản nháp vẫn còn: vào lại kênh → <b>Chỉnh sửa bản phát hành</b>.</td></tr>
+  <tr><td>“Mã phiên bản 3 đã được sử dụng”</td><td>File đó đã nằm trong thư viện → bấm X xoá dòng lỗi, dùng <b>Thêm từ thư viện</b>.</td></tr>
+</table>
+<figure><img src="img/54-ma-da-dung.jpg" style="max-height:400px"><figcaption>Lỗi “Mã phiên bản 3 đã được sử dụng” — dùng Thêm từ thư viện thay vì Tải lên.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2 id="luu-y">13. Lưu ý quan trọng</h2>
 <ul>
   <li><b>Giữ kỹ</b> <code>android/key.properties</code> và <code>android/upload-keystore.jks</code> (sao lưu ra Drive/USB). Mất là không ký được bản cập nhật, phải xin Google đặt lại khoá upload. <b>Không</b> đẩy 2 file này lên GitHub, kể cả repo private.</li>
   <li>Khi app gửi dữ liệu tới dịch vụ mới (như TomTom), phải cập nhật <b>chính sách quyền riêng tư</b> trên Google Sites và mục <b>An toàn dữ liệu</b>.</li>
