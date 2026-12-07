@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>GoRoute – Hướng dẫn đẩy app lên Google Play (Thử nghiệm nội bộ)</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1f2430; line-height: 1.55; font-size: 14px; max-width: 820px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 26px; margin: 0 0 4px; color: #2443C9; }
+  h2 { font-size: 20px; margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 2px solid #e3e6ef; color: #2443C9; break-after: avoid; }
+  h3 { font-size: 16px; margin: 22px 0 6px; break-after: avoid; }
+  .muted { color: #667085; }
+  ol, ul { padding-left: 22px; }
+  li { margin: 3px 0; }
+  code { background: #f1f3f9; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  pre { background: #f1f3f9; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; font-size: 13px; }
+  figure { margin: 10px 0 18px; break-inside: avoid; }
+  figure img { max-width: 100%; max-height: 520px; border: 1px solid #d8dce8; border-radius: 8px; display: block; }
+  figure.phone img { max-height: 460px; }
+  figcaption { font-size: 12px; color: #667085; margin-top: 4px; }
+  .row { display: flex; gap: 12px; align-items: flex-start; break-inside: avoid; }
+  .row figure { flex: 1; margin-top: 0; }
+  .tip { background: #eef3ff; border-left: 4px solid #2443C9; padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+  .warn { background: #fff4e5; border-left: 4px solid #ef6c00; padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; font-size: 13px; }
+  th, td { border: 1px solid #e3e6ef; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f5f7fc; }
+  .toc a { color: #2443C9; text-decoration: none; }
+  .page-break { break-before: page; }
+</style>
+</head>
+<body>
+
+<h1>Hướng dẫn đẩy GoRoute lên Google Play</h1>
+<p class="muted">Kênh Thử nghiệm nội bộ (Internal testing) • ghi lại theo đúng các bước đã làm ngày 07/12/2026</p>
+
+<div class="toc">
+<ol>
+  <li><a href="#chuan-bi">Chuẩn bị</a></li>
+  <li><a href="#sdt">Xác minh số điện thoại</a></li>
+  <li><a href="#tao-app">Tạo ứng dụng</a></li>
+  <li><a href="#tester">Tạo danh sách người thử nghiệm</a></li>
+  <li><a href="#release">Tạo bản phát hành (tải AAB)</a></li>
+  <li><a href="#cai">Cài app trên điện thoại</a></li>
+  <li><a href="#store">Trang thông tin cửa hàng (logo, mô tả, ảnh)</a></li>
+  <li><a href="#thiet-lap">10 mục thiết lập ứng dụng</a></li>
+  <li><a href="#gui-duyet">Gửi Google xem xét</a></li>
+  <li><a href="#ban-moi">Lần sau: đẩy bản mới (1.0.1, 1.0.2…)</a></li>
+  <li><a href="#luu-y">Lưu ý quan trọng</a></li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="chuan-bi">1. Chuẩn bị</h2>
+<table>
+  <tr><th>Thứ cần có</th><th>Ở đâu</th></tr>
+  <tr><td>Tài khoản Play Console cá nhân (đã trả phí 25 USD, đã xác minh danh tính)</td><td>play.google.com/console — tên nhà phát triển <b>loipd</b></td></tr>
+  <tr><td>File AAB đã ký</td><td><code>delivery_map/build/app/outputs/bundle/release/GoRoute-v….aab</code></td></tr>
+  <tr><td>Khoá ký app (bắt buộc giữ kỹ)</td><td><code>android/key.properties</code> + <code>android/upload-keystore.jks</code></td></tr>
+  <tr><td>Chính sách quyền riêng tư</td><td>https://sites.google.com/view/goroute-privacy</td></tr>
+  <tr><td>Icon, ảnh đầu trang, ảnh chụp màn hình, mô tả</td><td><code>delivery_map/docs/play-store/</code> (file <code>mo-ta.md</code> có sẵn chữ để dán)</td></tr>
+  <tr><td>Tên gói (package)</td><td><code>com.goroute.delivery</code></td></tr>
+</table>
+
+<p>Build AAB (chạy trong thư mục <code>delivery_map</code>):</p>
+<pre>fvm flutter build appbundle --release</pre>
+
+<!-- ============================================================ -->
+<h2 id="sdt">2. Xác minh số điện thoại</h2>
+<p>Sau khi Google duyệt danh tính, Trang chủ báo còn việc <b>“Xác minh số điện thoại liên hệ”</b>. Nút <b>Tạo ứng dụng</b> bị khoá cho tới khi xong bước này.</p>
+<div class="row">
+  <figure><img src="img/01-trang-chu-xac-minh.jpg"><figcaption>Thông báo “Bạn đã xác minh danh tính thành công” → bấm <b>Xem chi tiết</b>.</figcaption></figure>
+  <figure><img src="img/02-xac-minh-sdt.jpg"><figcaption>Bấm <b>Chuyển đến trang chi tiết tài khoản</b>.</figcaption></figure>
+</div>
+<ol>
+  <li>Ở tab <b>Thông tin liên hệ</b>, kiểm tra tên, email, số điện thoại đúng.</li>
+  <li>Chọn <b>Gửi tin nhắn cho tôi</b> → bấm <b>Xác minh số điện thoại</b>.</li>
+  <li>Nhập mã SMS → <b>Xác minh</b>. Không nhận được SMS sau ~2 phút thì đổi sang gọi điện.</li>
+</ol>
+<div class="row">
+  <figure><img src="img/03-chi-tiet-tai-khoan.jpg"><figcaption>Thông tin liên hệ.</figcaption></figure>
+  <figure><img src="img/04-gui-ma-sdt.jpg"><figcaption>“Gửi tin nhắn cho tôi” → “Xác minh số điện thoại”.</figcaption></figure>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="tao-app" class="page-break">3. Tạo ứng dụng</h2>
+<p>Về <b>Trang chủ</b> (icon ngôi nhà ở cột trái) → <b>Tạo ứng dụng</b>.</p>
+<table>
+  <tr><th>Ô</th><th>Điền</th></tr>
+  <tr><td>Tên ứng dụng</td><td>GoRoute</td></tr>
+  <tr><td>Tên gói</td><td><code>com.goroute.delivery</code> — phải trùng y hệt với app, sai là không tải AAB lên được</td></tr>
+  <tr><td>Ngôn ngữ mặc định</td><td>Tiếng Việt – vi</td></tr>
+  <tr><td>Ứng dụng hay trò chơi</td><td>Ứng dụng</td></tr>
+  <tr><td>Miễn phí hay có phí</td><td>Miễn phí</td></tr>
+  <tr><td>Khai báo</td><td>Tích cả 3 ô: Chính sách nhà phát triển, Tính năng ký ứng dụng của Play, Luật xuất khẩu Hoa Kỳ</td></tr>
+</table>
+<div class="row">
+  <figure><img src="img/05-tao-ung-dung.jpg"><figcaption>Form tạo ứng dụng.</figcaption></figure>
+  <figure><img src="img/06-khai-bao.jpg"><figcaption>Tích 3 ô khai báo → <b>Tạo ứng dụng</b>.</figcaption></figure>
+</div>
+<figure><img src="img/07-app-da-tao.jpg" style="max-height:380px"><figcaption>App GoRoute đã được tạo, menu bên trái hiện các mục của app.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2 id="tester">4. Tạo danh sách người thử nghiệm</h2>
+<p>Menu trái → <b>Kiểm thử và phát hành</b> (icon tên lửa) → ô <b>Thử nghiệm nội bộ</b> → <b>Bắt đầu</b>.</p>
+<div class="tip"><b>Thử nghiệm nội bộ</b>: tối đa 100 email tự thêm, gần như không phải chờ duyệt — hợp để gửi nhà tuyển dụng.<br>
+<b>Khép kín / công khai</b>: phải qua duyệt; tài khoản cá nhân mới phải chạy khép kín với ≥ 12 người trong 14 ngày mới được phát hành công khai.</div>
+<div class="row">
+  <figure><img src="img/08-kiem-thu-phat-hanh.jpg"><figcaption>Chọn <b>Thử nghiệm nội bộ → Bắt đầu</b>.</figcaption></figure>
+  <figure><img src="img/09-thu-nghiem-noi-bo.jpg"><figcaption>Trang Thử nghiệm nội bộ.</figcaption></figure>
+</div>
+<ol>
+  <li>Tab <b>Nhân viên kiểm thử</b> → <b>Tạo danh sách email</b>.</li>
+  <li>Tên danh sách: tuỳ ý (đã đặt <code>test</code>).</li>
+  <li>Gõ email → <b>nhấn Enter</b> (email phải nhảy xuống ô “Đã thêm địa chỉ email”, nếu không nút Lưu sẽ mờ).</li>
+  <li><b>Lưu thay đổi</b> → tích chọn danh sách → <b>Lưu</b>.</li>
+</ol>
+<div class="row">
+  <figure><img src="img/11-nhap-email.jpg"><figcaption>Gõ email xong phải nhấn Enter.</figcaption></figure>
+  <figure><img src="img/12-danh-sach-da-luu.jpg"><figcaption>Danh sách “test” đã tích chọn → <b>Lưu</b>.</figcaption></figure>
+</div>
+<p>Muốn thêm người (ví dụ nhà tuyển dụng): bấm mũi tên → ở dòng danh sách, thêm email Google của họ, Lưu.</p>
+
+<!-- ============================================================ -->
+<h2 id="release" class="page-break">5. Tạo bản phát hành (tải AAB)</h2>
+<ol>
+  <li>Bấm <b>Tạo bản phát hành mới</b>. Nếu hỏi về khoá ký ứng dụng → để Google quản lý (mặc định).</li>
+  <li>Kéo file <code>.aab</code> vào ô <b>Tải gói ứng dụng lên</b>. <b>Kiểm tra đúng tên file</b> (lần đầu đã lỡ chọn bản 1639 – bản cũ chưa có lớp giao thông).</li>
+  <li><b>Tên bản phát hành</b>: để tên Play gợi ý, ví dụ <code>1 (1.0.0)</code>.</li>
+  <li><b>Ghi chú phát hành</b>: giữ thẻ <code>&lt;vi&gt;</code> … <code>&lt;/vi&gt;</code>, viết nội dung ở giữa.</li>
+  <li><b>Tiếp theo</b> → xem trước (cảnh báo vàng kệ, chỉ lỗi đỏ mới chặn) → <b>Lưu và phát hành</b>.</li>
+</ol>
+<pre>&lt;vi&gt;
+Bản thử nghiệm đầu tiên: dẫn đường giao hàng, chỉ đường bằng giọng nói, xác nhận giao hàng bằng ảnh.
+&lt;/vi&gt;</pre>
+<div class="row">
+  <figure><img src="img/13-tai-aab.jpg"><figcaption>Đang tải AAB lên.</figcaption></figure>
+  <figure><img src="img/14-ten-ghi-chu.jpg"><figcaption>Tên bản phát hành + ghi chú.</figcaption></figure>
+</div>
+<figure><img src="img/15-da-phat-hanh.jpg" style="max-height:420px"><figcaption>“Đã phát hành cho những người thử nghiệm nội bộ”. Tên tạm trên Play là <code>com.goroute.delivery (unreviewed)</code> cho tới khi Google duyệt.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2 id="cai">6. Cài app trên điện thoại</h2>
+<ol>
+  <li>Tab <b>Nhân viên kiểm thử</b> → mục “Cách thức để người thử nghiệm tham gia” → <b>Sao chép đường liên kết</b>.</li>
+  <li>Mở link trên điện thoại đang đăng nhập Play Store bằng <b>đúng email trong danh sách</b>.</li>
+  <li>Bấm <b>Download test app</b> → <b>Cài đặt</b>.</li>
+</ol>
+<div class="row">
+  <figure class="phone"><img src="img/16-loi-moi-tester.jpg"><figcaption>Đã là tester → Download test app.</figcaption></figure>
+  <figure class="phone"><img src="img/17-chua-co-app.jpg"><figcaption>“Không tìm thấy mục nào”: bình thường khi vừa phát hành, đợi 15 phút – 2 tiếng.</figcaption></figure>
+  <figure class="phone"><img src="img/18-cai-dat.jpg"><figcaption>Đã hiện nút Cài đặt (logo xám vì chưa điền trang cửa hàng).</figcaption></figure>
+</div>
+<div class="warn">Nếu máy đang có GoRoute cài từ file APK: <b>gỡ trước</b>. Bản trên Play do Google ký bằng khoá khác nên sẽ báo không cài được.</div>
+<p>Dung lượng trên Play (~21 MB) nhỏ hơn file APK (~56 MB) là bình thường — Play chỉ tải phần hợp với máy.</p>
+
+<!-- ============================================================ -->
+<h2 id="store" class="page-break">7. Trang thông tin cửa hàng (logo, mô tả, ảnh)</h2>
+<p>Logo và tên trên Play lấy từ trang này, <b>không</b> lấy từ trong app.</p>
+<p>Menu trái → <b>Tăng số lượng người dùng</b> → ô <b>Trang thông tin trên cửa hàng Play → Bắt đầu</b> → <b>Tạo trang thông tin mặc định</b>.</p>
+<div class="row">
+  <figure><img src="img/19-tang-nguoi-dung.jpg"><figcaption>Chọn ô đầu tiên.</figcaption></figure>
+  <figure><img src="img/20-tao-trang-cua-hang.jpg"><figcaption>Tạo trang thông tin mặc định.</figcaption></figure>
+</div>
+<table>
+  <tr><th>Ô</th><th>Nội dung (copy từ <code>docs/play-store/mo-ta.md</code>)</th></tr>
+  <tr><td>Tên ứng dụng</td><td>GoRoute</td></tr>
+  <tr><td>Mô tả ngắn (≤ 80 ký tự)</td><td>Dẫn đường cho tài xế giao hàng: tối ưu tuyến, giọng nói, xem kẹt xe thực tế.</td></tr>
+  <tr><td>Mô tả đầy đủ</td><td>Đoạn “Mô tả đầy đủ” trong <code>mo-ta.md</code></td></tr>
+  <tr><td>Biểu tượng ứng dụng</td><td><code>icon-512.png</code> (512 × 512)</td></tr>
+  <tr><td>Ảnh đầu trang</td><td><code>feature-graphic-1024x500.png</code></td></tr>
+  <tr><td>Ảnh chụp màn hình điện thoại</td><td><code>screenshot-1.png</code> … <code>screenshot-6.png</code> (1080 × 1920, tỉ lệ 9:16)</td></tr>
+  <tr><td>Video, máy tính bảng, máy tính, Android XR</td><td>Bỏ trống</td></tr>
+  <tr><td>Khai báo thành phần do AI tạo</td><td><b>Không gắn nhãn</b> (ảnh là chụp màn hình thật)</td></tr>
+</table>
+<div class="row">
+  <figure><img src="img/21-ten-mo-ta.jpg"><figcaption>Tên + mô tả.</figcaption></figure>
+  <figure><img src="img/22-icon-anh-dau-trang.jpg"><figcaption>Kéo thả icon và ảnh đầu trang.</figcaption></figure>
+</div>
+<div class="row">
+  <figure><img src="img/23-anh-chup-man-hinh.jpg"><figcaption>Kéo cả 6 ảnh chụp màn hình một lần.</figcaption></figure>
+  <figure><img src="img/24-khai-bao-ai.jpg"><figcaption>Chọn “Không gắn nhãn” → <b>Lưu</b>.</figcaption></figure>
+</div>
+<div class="tip">Ảnh chụp màn hình iPhone gốc dài hơn tỉ lệ 2:1 nên Play không nhận — vì vậy đã đặt vào khung 1080 × 1920. Script tạo ảnh: chạy lại khi có giao diện mới.</div>
+
+<!-- ============================================================ -->
+<h2 id="thiet-lap" class="page-break">8. Mười mục thiết lập ứng dụng</h2>
+<p>Trang tổng quan → <b>Hoàn tất bước thiết lập ứng dụng</b>. Làm lần lượt, mỗi mục xong bấm <b>Lưu</b>.</p>
+<figure><img src="img/26-danh-sach-thiet-lap.jpg" style="max-height:440px"><figcaption>Danh sách việc cần làm.</figcaption></figure>
+
+<table>
+  <tr><th style="width:28%">Mục</th><th>Chọn</th></tr>
+  <tr><td>Chính sách quyền riêng tư</td><td>Dán <code>https://sites.google.com/view/goroute-privacy</code></td></tr>
+  <tr><td>Thông tin đăng nhập</td><td><b>Không</b> (không có phần nào bị hạn chế)</td></tr>
+  <tr><td>Quảng cáo</td><td><b>Không</b>, ứng dụng không chứa quảng cáo</td></tr>
+  <tr><td>Mức phân loại nội dung</td><td>Email <code>phamducloi919@gmail.com</code>, danh mục <b>Mọi loại ứng dụng khác</b>, tất cả câu hỏi chọn <b>Không</b> → kết quả 3+ / Mọi độ tuổi</td></tr>
+  <tr><td>Đối tượng mục tiêu</td><td>Chỉ tích <b>18 tuổi trở lên</b>, ô hạn chế trẻ vị thành niên để trống</td></tr>
+  <tr><td>An toàn dữ liệu</td><td>Xem chi tiết bên dưới</td></tr>
+  <tr><td>Ứng dụng của chính phủ</td><td><b>Không</b></td></tr>
+  <tr><td>Tính năng tài chính</td><td>Chỉ tích <b>Ứng dụng của tôi không cung cấp tính năng tài chính nào</b></td></tr>
+  <tr><td>Sức khoẻ</td><td>Chỉ tích <b>Ứng dụng của tôi không có tính năng liên quan đến sức khoẻ</b></td></tr>
+  <tr><td>Danh mục + liên hệ</td><td>Loại: <b>Bản đồ và dẫn đường</b>; email <code>phamducloi919@gmail.com</code>; SĐT, web để trống</td></tr>
+</table>
+
+<div class="row">
+  <figure><img src="img/27-thong-tin-dang-nhap.jpg"><figcaption>Thông tin đăng nhập → Không.</figcaption></figure>
+  <figure><img src="img/28-quang-cao.jpg"><figcaption>Quảng cáo → Không.</figcaption></figure>
+</div>
+
+<h3>Mức phân loại nội dung</h3>
+<div class="row">
+  <figure><img src="img/30-phan-loai-cau-hoi.jpg"><figcaption>Mọi câu trả lời “Không”.</figcaption></figure>
+  <figure><img src="img/31-phan-loai-khac.jpg"><figcaption>Mục “Khác” cũng “Không”.</figcaption></figure>
+</div>
+<div class="tip">Nút <b>Tiếp theo</b> mờ dù đã chọn hết → bấm <b>Lưu</b> trước, đợi vài giây (hoặc F5) là sáng.</div>
+<figure><img src="img/32-phan-loai-ket-qua.jpg" style="max-height:400px"><figcaption>Kết quả: Mọi độ tuổi / 3+. Cảnh báo Hàn Quốc chỉ áp dụng cho game — bỏ qua → <b>Lưu</b>.</figcaption></figure>
+
+<figure><img src="img/33-do-tuoi.jpg" style="max-height:420px"><figcaption>Đối tượng mục tiêu: chỉ 18 tuổi trở lên.</figcaption></figure>
+
+<h3 class="page-break">An toàn dữ liệu</h3>
+<ol>
+  <li>Có thu thập/chia sẻ dữ liệu: <b>Có</b> (toạ độ gửi tới máy chủ bản đồ và TomTom).</li>
+  <li>Mã hoá khi truyền: <b>Có</b> (HTTPS).</li>
+  <li>Phương thức tạo tài khoản: <b>Ứng dụng của tôi không cho phép người dùng tạo tài khoản</b>; đăng nhập bằng tài khoản ngoài: <b>Không</b>.</li>
+  <li>Cách yêu cầu xoá dữ liệu: <b>Không</b> (dữ liệu chỉ nằm trên máy).</li>
+  <li>Loại dữ liệu: chỉ tích <b>Vị trí ước chừng</b> và <b>Vị trí chính xác</b>. Ảnh, chữ ký <b>không</b> tích vì chỉ lưu trên máy.</li>
+  <li>Với <b>mỗi</b> loại vị trí: <b>Có thu thập</b> (không tích chia sẻ) • <b>Xử lý nhất thời: Có</b> • <b>Bắt buộc</b> • Mục đích: <b>Chức năng của ứng dụng</b>.</li>
+</ol>
+<div class="row">
+  <figure><img src="img/34-ma-hoa.jpg"><figcaption>Có → mã hoá: Có.</figcaption></figure>
+  <figure><img src="img/36-xoa-du-lieu.jpg"><figcaption>Không cho tạo tài khoản; không có cách xoá.</figcaption></figure>
+</div>
+<div class="row">
+  <figure><img src="img/37-loai-du-lieu-vi-tri.jpg"><figcaption>Chỉ tích 2 ô Vị trí.</figcaption></figure>
+  <figure><img src="img/38-su-dung-du-lieu.jpg"><figcaption>Mở từng loại bằng mũi tên →.</figcaption></figure>
+</div>
+<div class="row">
+  <figure><img src="img/39-vi-tri-chi-tiet.jpg"><figcaption>Có thu thập • nhất thời: Có • bắt buộc.</figcaption></figure>
+  <figure><img src="img/40-muc-dich.jpg"><figcaption>Mục đích: Chức năng của ứng dụng.</figcaption></figure>
+</div>
+
+<h3>Các mục còn lại</h3>
+<div class="row">
+  <figure><img src="img/41-chinh-phu.jpg"><figcaption>Chính phủ → Không.</figcaption></figure>
+  <figure><img src="img/42-tai-chinh.jpg"><figcaption>Tài chính → ô cuối “không cung cấp”.</figcaption></figure>
+</div>
+<div class="row">
+  <figure><img src="img/43-suc-khoe.jpg"><figcaption>Sức khoẻ → ô cuối “không có”.</figcaption></figure>
+  <figure><img src="img/44-danh-muc.jpg"><figcaption>Cài đặt cửa hàng: Chỉnh sửa → Loại “Bản đồ và dẫn đường”; liên hệ → email.</figcaption></figure>
+</div>
+<figure><img src="img/46-checklist-xong.jpg" style="max-height:440px"><figcaption>Các mục đã gạch ngang = xong.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2 id="gui-duyet" class="page-break">9. Gửi Google xem xét</h2>
+<ol>
+  <li>Menu trái → <b>Tổng quan về việc xuất bản</b> (icon tờ giấy có đồng hồ).</li>
+  <li>Bấm <b>Gửi ứng dụng đi xem xét</b> → xác nhận.</li>
+  <li>Chờ 1–3 ngày (tài khoản mới có thể lâu hơn). Duyệt xong Play hiện đúng tên <b>GoRoute</b> + logo, mất chữ “(unreviewed)”.</li>
+</ol>
+<figure><img src="img/25-tong-quan-xuat-ban.jpg" style="max-height:420px"><figcaption>Tổng quan về việc xuất bản — các thay đổi chờ gửi đi xem xét.</figcaption></figure>
+<figure><img src="img/47-phat-hanh-cong-khai.jpg" style="max-height:400px"><figcaption>Phát hành công khai cần thử nghiệm khép kín ≥ 12 người trong 14 ngày — chưa cần cho mục đích gửi nhà tuyển dụng.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2 id="ban-moi">10. Lần sau: đẩy bản mới</h2>
+<h3>Bước 1 — Tăng version trong <code>pubspec.yaml</code></h3>
+<p>Dạng <code>version: tên+mã</code>:</p>
+<ul>
+  <li><b>Tên</b> (<code>1.0.1</code>): người dùng nhìn thấy, đặt tuỳ ý.</li>
+  <li><b>Mã</b> (<code>+2</code>): Play dùng để phân biệt, <b>mỗi lần tải lên phải lớn hơn mọi lần trước</b> (kể cả bản đã xoá).</li>
+</ul>
+<table>
+  <tr><th>Lần</th><th>version</th></tr>
+  <tr><td>Đã đẩy</td><td><code>1.0.0+1</code></td></tr>
+  <tr><td>Tiếp theo</td><td><code>1.0.1+2</code></td></tr>
+  <tr><td>Sau đó</td><td><code>1.0.2+3</code>, <code>1.1.0+4</code>, …</td></tr>
+</table>
+<h3>Bước 2 — Build</h3>
+<pre>cd /Users/loipd/personal/delivery_map
+fvm flutter build appbundle --release</pre>
+<p>File ra ở <code>build/app/outputs/bundle/release/app-release.aab</code> (đổi tên cho dễ nhận nếu muốn). Key TomTom đã nằm trong <code>lib/core/app_constants.dart</code> nên không cần thêm cờ gì.</p>
+<h3>Bước 3 — Tải lên</h3>
+<ol>
+  <li><b>Kiểm thử và phát hành → Thử nghiệm nội bộ → Tạo bản phát hành mới</b>.</li>
+  <li>Tải AAB mới, viết ghi chú (vd: “Thêm mật độ giao thông thực tế, tô màu đoạn kẹt xe trên tuyến”).</li>
+  <li><b>Tiếp theo → Lưu và phát hành</b>.</li>
+</ol>
+<p>Danh sách tester giữ nguyên. Máy đã cài sẽ tự nhận bản cập nhật sau vài phút – vài tiếng, hoặc vào trang app trên Play bấm <b>Cập nhật</b>.</p>
+
+<!-- ============================================================ -->
+<h2 id="luu-y">11. Lưu ý quan trọng</h2>
+<ul>
+  <li><b>Giữ kỹ</b> <code>android/key.properties</code> và <code>android/upload-keystore.jks</code> (sao lưu ra Drive/USB). Mất là không ký được bản cập nhật, phải xin Google đặt lại khoá upload. <b>Không</b> đẩy 2 file này lên GitHub, kể cả repo private.</li>
+  <li>Khi app gửi dữ liệu tới dịch vụ mới (như TomTom), phải cập nhật <b>chính sách quyền riêng tư</b> trên Google Sites và mục <b>An toàn dữ liệu</b>.</li>
+  <li>Key TomTom miễn phí (~50.000 ô bản đồ, ~2.500 lượt API mỗi ngày). Lộ key thì vào my.tomtom.com/keys đổi key mới, sửa <code>app_constants.dart</code>, build lại.</li>
+  <li>Gửi nhà tuyển dụng: thêm email Google của họ vào danh sách <code>test</code> rồi gửi link tham gia — hoặc gửi file APK trực tiếp.</li>
+</ul>
+
+</body>
+</html>
