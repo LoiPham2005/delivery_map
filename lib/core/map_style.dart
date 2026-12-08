@@ -43,8 +43,24 @@ enum MapStyle {
     _ => null,
   };
 
+  /// Bật lớp giao thông: làm nhạt nền (bớt màu, sáng lên) như Google Maps để vạch
+  /// xanh/vàng/đỏ nổi bật — nền OSM tô cam/vàng sẵn đường lớn, dễ nhầm là kẹt xe.
+  /// Vệ tinh / ban đêm giữ nguyên.
+  ColorFilter? get trafficFilter => switch (this) {
+    standard || terrain => const ColorFilter.matrix(_muted),
+    _ => filter,
+  };
+
   bool get isDark => this == satellite || this == night;
 }
+
+// Giữ 20% màu gốc, rồi pha 15% trắng → nền xám nhạt, chữ vẫn đọc được.
+const _muted = <double>[
+  0.315, 0.486, 0.049, 0, 38, //
+  0.145, 0.656, 0.049, 0, 38,
+  0.145, 0.486, 0.219, 0, 38,
+  0, 0, 0, 1, 0,
+];
 
 // Đảo màu + xoay sắc độ → nền xám than, đường sáng.
 const _dark = <double>[

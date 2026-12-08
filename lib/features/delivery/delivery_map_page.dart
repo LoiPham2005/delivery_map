@@ -374,7 +374,11 @@ class DeliveryMapPage extends HookConsumerWidget {
                 },
               ),
               children: [
-                _tiles(context, style.url, style.filter),
+                _tiles(
+                  context,
+                  style.url,
+                  traffic ? style.trafficFilter : style.filter,
+                ),
                 if (style.labelsUrl != null)
                   _tiles(context, style.labelsUrl!, null),
                 if (traffic)

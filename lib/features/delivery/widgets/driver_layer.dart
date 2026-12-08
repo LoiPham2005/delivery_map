@@ -198,13 +198,14 @@ class _RouteLayerState extends State<RouteLayer> {
           Polyline(
             points: [
               if (car != null && j.start <= from) car,
-              ...g.sublist(
-                j.start <= from ? from + 1 : j.start,
-                j.end + 1,
-              ),
+              ...g.sublist(j.start <= from ? from + 1 : j.start, j.end + 1),
             ],
-            strokeWidth: 7,
+            // Cùng độ dày + viền như đường xanh → nhìn như một khúc của tuyến
+            // đổi màu (giống Google Maps), không phải vạch lạc đè lên.
+            strokeWidth: 9,
             color: j.color,
+            borderStrokeWidth: 2.5,
+            borderColor: Color.lerp(j.color, Colors.black, 0.3)!,
           ),
     ];
   }

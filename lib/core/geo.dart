@@ -113,6 +113,9 @@ RouteProgress advanceAlong(List<LatLng> g, int from, LatLng p) {
   return (t, math.sqrt(dx * dx + dy * dy));
 }
 
+/// Khoảng cách (m) từ [p] tới đoạn thẳng [a]–[b].
+double distanceToSegment(LatLng a, LatLng b, LatLng p) => _project(a, b, p).$2;
+
 /// Đoạn gần [p] nhất trên cả tuyến (dùng khi xe đã lệch hẳn khỏi đường).
 int nearestSegment(List<LatLng> g, LatLng p) {
   var best = 0;

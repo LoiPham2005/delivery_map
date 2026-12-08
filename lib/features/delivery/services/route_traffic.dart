@@ -34,26 +34,28 @@ Future<List<TrafficSpan>> routeTraffic(Ref ref, NavRoute route) async {
   final g = route.geometry;
   String ll(LatLng p) => '${p.latitude},${p.longitude}';
   try {
-    final res = await Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 8),
-        receiveTimeout: const Duration(seconds: 12),
-      ),
-    ).post<Map<String, dynamic>>(
-      'https://api.tomtom.com/routing/1/calculateRoute/'
-      '${ll(g.first)}:${ll(g.last)}/json',
-      queryParameters: {
-        'key': tomtomKey,
-        'traffic': true,
-        'sectionType': 'traffic',
-        'travelMode': 'car',
-      },
-      data: {
-        'supportingPoints': [
-          for (final p in g) {'latitude': p.latitude, 'longitude': p.longitude},
-        ],
-      },
-    );
+    final res =
+        await Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 8),
+            receiveTimeout: const Duration(seconds: 12),
+          ),
+        ).post<Map<String, dynamic>>(
+          'https://api.tomtom.com/routing/1/calculateRoute/'
+          '${ll(g.first)}:${ll(g.last)}/json',
+          queryParameters: {
+            'key': tomtomKey,
+            'traffic': true,
+            'sectionType': 'traffic',
+            'travelMode': 'car',
+          },
+          data: {
+            'supportingPoints': [
+              for (final p in g)
+                {'latitude': p.latitude, 'longitude': p.longitude},
+            ],
+          },
+        );
     final r = (res.data!['routes'] as List).first as Map<String, dynamic>;
     final pts = [
       for (final leg in r['legs'] as List)
@@ -63,23 +65,48 @@ Future<List<TrafficSpan>> routeTraffic(Ref ref, NavRoute route) async {
             (p['longitude'] as num).toDouble(),
           ),
     ];
+    final sections =
+        [
+          for (final s in (r['sections'] as List? ?? const []))
+            if ((s as Map)['sectionType'] == 'TRAFFIC')
+              s.cast<String, dynamic>(),
+        ]..sort(
+          (x, y) => (x['startPointIndex'] as num).compareTo(
+            y['startPointIndex'] as num,
+          ),
+        );
     final spans = <TrafficSpan>[];
-    for (final s in (r['sections'] as List? ?? const [])) {
-      final m = s as Map<String, dynamic>;
-      if (m['sectionType'] != 'TRAFFIC') continue;
+    // Đi dần dọc tuyến: tuyến đi rồi quay lại cùng con đường thì khúc kẹt vẫn gắn
+    // đúng lượt đi, không nhảy sang lượt về.
+    var cursor = 0;
+    for (final m in sections) {
       final color = _color(m);
-      if (color == null) continue;
       final a = (m['startPointIndex'] as num).toInt();
       final b = (m['endPointIndex'] as num).toInt();
-      if (a >= pts.length || b >= pts.length || a >= b) continue;
-      final start = nearestSegment(g, pts[a]);
-      final end = (nearestSegment(g, pts[b]) + 1).clamp(0, g.length - 1);
+      if (color == null || a >= pts.length || b >= pts.length || a >= b) {
+        continue;
+      }
+      final start = _locate(g, pts[a], cursor);
+      final end = (_locate(g, pts[b], start) + 1).clamp(0, g.length - 1);
       if (end > start) spans.add(TrafficSpan(start, end, color));
+      cursor = start;
     }
     return spans;
   } catch (_) {
     return const [];
   }
+}
+
+/// Đoạn của [g] (tính từ [from]) mà [p] nằm trên: lấy đoạn SỚM NHẤT cách [p] trong
+/// vòng 15 m so với đoạn gần nhất — đường hai chiều chồng nhau thì chọn lượt đi trước.
+int _locate(List<LatLng> g, LatLng p, int from) {
+  final d = [
+    for (var i = from; i < g.length - 1; i++)
+      distanceToSegment(g[i], g[i + 1], p),
+  ];
+  if (d.isEmpty) return from;
+  final best = d.reduce((x, y) => x < y ? x : y);
+  return from + d.indexWhere((x) => x <= best + 15);
 }
 
 /// Màu theo mức trễ TomTom: 1 chậm → cam, 2 → cam đỏ, 3–4 / tắc đường → đỏ.
